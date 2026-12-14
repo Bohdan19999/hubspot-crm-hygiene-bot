@@ -18,3 +18,15 @@ def load_hubspot_token() -> str:
     if not token:
         raise ConfigError("HUBSPOT_TOKEN is not set: add it to .env (see .env.example).")
     return token
+
+
+def load_telegram_settings() -> tuple[str, str]:
+    """Return (TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) or raise ConfigError."""
+    load_dotenv()
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    missing = [n for n, v in (("TELEGRAM_BOT_TOKEN", token), ("TELEGRAM_CHAT_ID", chat_id))
+               if not v]
+    if missing:
+        raise ConfigError(f"{' and '.join(missing)} not set: add to .env (see .env.example).")
+    return token, chat_id

@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 from crm_hygiene.models import Contact, Deal
 
@@ -32,6 +33,9 @@ class Issue:
     severity: Severity
     record_id: str
     message: str
+    # Structured extras for reports, so they never have to parse `message`.
+    record_name: str = ""
+    details: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,8 +65,12 @@ def _norm(value: str | None) -> str:
     return " ".join((value or "").split()).casefold()
 
 
+def _name(c: Contact) -> str:
+    return " ".join(x.strip() for x in (c.first_name, c.last_name) if not _blank(x))
+
+
 def _label(c: Contact) -> str:
-    name = " ".join(x.strip() for x in (c.first_name, c.last_name) if not _blank(x))
+    name = _name(c)
     return f"{name} (id {c.id})" if name else f"contact {c.id}"
 
 
@@ -74,7 +82,7 @@ def _missing_field(
     what: str,
 ) -> list[Issue]:
     return [
-        Issue(check, severity, c.id, f"{_label(c)} has no {what}")
+        Issue(check, severity, c.id, f"{_label(c)} has no {what}", record_name=_name(c))
         for c in contacts
         if _blank(get(c))
     ]
@@ -152,6 +160,12 @@ def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
             "possible_duplicates", Severity.HIGH, first.id,
             f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
             f"[{others_txt}]: {why}",
+            record_name=_name(first),
+            details={
+                "related_ids": [o.id for o in others],
+                "reasons": sorted("email" if r == "same email" else "name_company"
+                                  for r in group_reasons[root]),
+            },
         ))
     return issues
 
@@ -177,11 +191,14 @@ def stale_deals(
         age = now - d.stage_entered_at
         if age > limit:
             days = age.days
+            name = (d.name or "").strip()
             issues.append(Issue(
                 "stale_deals", Severity.HIGH, d.id,
-                f"Deal '{(d.name or '').strip() or d.id}' has been in stage "
+                f"Deal '{name or d.id}' has been in stage "
                 f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
                 f"(limit {stale_days})",
+                record_name=name,
+                details={"stage": d.stage, "days": days},
             ))
     return issues
 
