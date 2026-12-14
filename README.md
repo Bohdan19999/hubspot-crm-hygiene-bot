@@ -2,7 +2,7 @@
 
 A read-only weekly audit of a HubSpot portal that posts a short CRM hygiene report to Telegram.
 
-> **Status:** early development. See [docs/PLAN.md](docs/PLAN.md).
+[![Tests](https://github.com/Bohdan19999/hubspot-crm-hygiene-bot/actions/workflows/tests.yml/badge.svg)](https://github.com/Bohdan19999/hubspot-crm-hygiene-bot/actions/workflows/tests.yml)
 
 ## Problem
 
@@ -10,54 +10,121 @@ CRM data decays quietly. Duplicate contacts, records with no owner, missing key 
 
 ## Solution
 
-A small Python CLI, run once a week (cron or GitHub Actions), that:
+A small Python CLI that runs every Monday on GitHub Actions (or by hand) and:
 
-1. Reads contacts, deals and owners from HubSpot through a Private App token.
-2. Runs hygiene checks:
-   - **Duplicate contacts:** the same email after normalization (trimmed, lower-cased).
+1. Reads contacts, deals and deal pipelines from HubSpot through a Private App token.
+2. Runs six hygiene checks:
+   - **Possible duplicates:** the same email after normalization (trimmed, case-insensitive), or the same first name + last name + company.
    - **Contacts without an owner.**
-   - **Contacts with empty key fields:** email, company or lifecycle stage.
-   - **Stuck deals:** in the same pipeline stage for more than `STALE_DEAL_DAYS` days.
-3. Sends a summary with counts and the worst offenders to a Telegram chat.
+   - **Contacts without email, company or lifecycle stage** (three separate checks).
+   - **Stale deals:** open deals (not Closed Won / Closed Lost) in the same stage for more than N days (default 30).
+3. Sends a short report (in Ukrainian) to a Telegram chat: counts by severity, up to three examples per check and what to do next.
 
-**It never creates, edits or deletes anything in the CRM.** The token only has read scopes, and the client only makes `GET` and search requests.
+**It never creates, edits or deletes anything in the CRM.**
+
+## Security and limitations
+
+**Security**
+
+- **Read-only token.** The HubSpot Private App only gets read scopes: `crm.objects.contacts.read`, `crm.objects.deals.read`, `crm.objects.owners.read`. Even a bug in the code could not change CRM data.
+- **Read-only code.** The HubSpot client only sends `GET` requests; there is no create, update or delete code path.
+- **Secrets stay out of the repo.** Locally they live in `.env` (git-ignored); in CI they come from GitHub Actions Secrets. The git history has been scanned for tokens and `.env` files.
+- **Tokens never reach logs or errors.** The HubSpot token is sent only in the `Authorization` header. The Telegram bot token is part of the API URL, so `httpx` request logging is capped at `WARNING`, error messages are built from the API's description only, and the token is scrubbed from them.
+- **Least-privilege CI.** Workflows run with `permissions: contents: read` and do not keep the checkout credentials.
+- **No email addresses in the report.** It shows names and record IDs only; the console preview script masks emails (`a***@x.com`).
+
+**Limitations**
+
+- **Names do go to Telegram.** Send the report to a private chat or a closed group, not a public channel.
+- **HubSpot merges contacts with the same email on import,** so exact-email duplicates rarely exist in HubSpot. The duplicate check mostly catches contacts added by hand or through integrations, and same-name-and-company matches.
+- **HubSpot fills in lifecycle stage automatically** (usually *Lead*), so the empty-lifecycle check will usually report 0 in HubSpot.
+- **Stage entry dates start when a deal enters its stage** (or when it was imported). Freshly imported deals are never stale. Deals without a stage date are skipped and counted in the report.
+- **GitHub may delay scheduled runs** at busy times, and disables scheduled workflows in a public repo after 60 days without repository activity.
+- Built and tested on HubSpot's free tier; very large portals will be slow, because every record is read on each run.
+
+## How to run
+
+### 1. Create a HubSpot Private App
+
+1. In HubSpot, open **Settings → Integrations → Private Apps** (in newer portals: **Development → Legacy apps**) and create an app.
+2. On the **Scopes** tab, select only `crm.objects.contacts.read`, `crm.objects.deals.read` and `crm.objects.owners.read`.
+3. Create the app and copy its access token.
+
+### 2. Create a Telegram bot and find the chat ID
+
+1. In Telegram, message [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token.
+2. Open a chat with your new bot and send it any message (or add the bot to a private group).
+3. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser and copy `chat.id` from the response. Don't share that URL: it contains the token.
+
+### 3. Install
+
+```bash
+git clone https://github.com/Bohdan19999/hubspot-crm-hygiene-bot.git
+cd hubspot-crm-hygiene-bot
+python -m venv .venv
+# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+### 4. Configure
+
+Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Never commit `.env`.
+
+### 5. Run locally
+
+```bash
+pytest                                                  # tests use mocks, no real API calls
+python -m crm_hygiene run --stale-days 30 --dry-run     # print the report, send nothing
+python -m crm_hygiene run --stale-days 30               # send the report to Telegram
+```
+
+### 6. Run every week on GitHub Actions
+
+1. In your GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+2. Open **Actions → Weekly CRM audit → Run workflow** to test it once by hand.
+3. After that, it runs every Monday at 07:00 UTC ([weekly-audit.yml](.github/workflows/weekly-audit.yml)). [tests.yml](.github/workflows/tests.yml) runs `ruff` and `pytest` on every push.
+
+### Optional: test data
+
+`scripts/make_test_data.py` writes fictional `data/contacts.csv` and `data/deals.csv` with deliberate problems, ready for HubSpot's import tool. `scripts/fetch_preview.py` and `scripts/run_checks.py` print what the bot reads and finds, with emails masked.
 
 ## Key decisions
 
-- **Read-only by design:** the Private App gets only `*.read` scopes, so the bot cannot write even if the code had a bug.
+- **Read-only by design:** read scopes only and `GET` requests only, so the bot cannot change CRM data.
 - **CRM-agnostic core:** checks run on internal `Contact` and `Deal` models. HubSpot is one connector in `connectors/`, so another CRM can be added without changing the checks or the report.
-- **Checks are pure functions:** each takes a list of models and returns findings. No I/O, so they are easy to unit-test.
-- **Config only through environment variables:** a `.env` file locally and repository secrets in CI. Secrets never go in code or in the repo.
+- **Checks are pure functions:** each takes a list of models and returns issues. No I/O, so they are easy to unit-test.
+- **Stage age from "date entered stage", not "last modified":** `hs_lastmodifieddate` changes on any edit, so a deal that was touched but never moved would look fresh.
+- **Config only through environment variables:** `.env` locally, repository secrets in CI.
 - **Telegram for delivery:** free, a push notification on the phone, and a single HTTP call with no SDK.
-- **Few dependencies:** `httpx` and `python-dotenv` at runtime, with no HubSpot SDK, to keep the connector small and easy to read.
+- **Few dependencies:** `httpx` and `python-dotenv` at runtime, with no HubSpot SDK.
 
 ## Stack
 
 - Python 3.11+
 - `httpx` for the HubSpot CRM v3 API and the Telegram Bot API
 - `python-dotenv` for configuration
-- `pytest` and `respx` for tests (HTTP is mocked, so tests never call a real portal)
-- `ruff` for linting and formatting
-- GitHub Actions for the weekly schedule (planned)
+- `pytest` and `respx` for tests (HTTP is mocked, so tests never call a real portal or bot)
+- `ruff` for linting
+- GitHub Actions for tests and the weekly schedule
 
 ## Project layout
 
 ```
 src/crm_hygiene/
-  config.py              # load and validate settings from the environment
-  models.py              # Contact, Deal, Owner, Finding: CRM-agnostic dataclasses
-  checks.py              # pure hygiene checks: models in, findings out
-  report.py              # findings to a Telegram-sized text summary
-  telegram_notifier.py   # send the summary through the Telegram Bot API
+  __main__.py            # python -m crm_hygiene
+  cli.py                 # "run" command: fetch, check, report, send
+  config.py              # settings from the environment / .env
+  models.py              # Contact, Deal, Owner: CRM-agnostic dataclasses
+  checks.py              # six pure hygiene checks and run_all_checks
+  report.py              # Telegram report in Ukrainian, at most 4000 characters
+  telegram_notifier.py   # Telegram Bot API sendMessage
   connectors/
-    hubspot_client.py    # read-only HubSpot API client and mapping to models
+    hubspot_client.py    # read-only HubSpot client and mapping to models
+scripts/                 # test data generator and console previews
 tests/
+.github/workflows/       # weekly audit and tests
 docs/PLAN.md
 ```
-
-## Setup
-
-Coming in the MVP. You will copy `.env.example` to `.env`, fill in the values and run the CLI.
 
 ## License
 
