@@ -62,7 +62,8 @@ DEAL_PRODUCTS = ["CRM rollout", "Annual licence", "Onboarding package", "Data mi
 
 CONTACT_FIELDS = ["First Name", "Last Name", "Email", "Company Name",
                   "Lifecycle Stage", "Contact owner"]
-DEAL_FIELDS = ["Deal Name", "Amount", "Deal Stage", "Close Date"]
+PIPELINE = "Sales Pipeline"
+DEAL_FIELDS = ["Deal Name", "Pipeline", "Amount", "Deal Stage", "Close Date"]
 
 
 def _slug(company: str) -> str:
@@ -134,6 +135,7 @@ def make_deals(rng: random.Random, today: date) -> list[dict[str, str]]:
         company = rng.choice(COMPANIES)
         deals.append({
             "Deal Name": f"{company} – {rng.choice(DEAL_PRODUCTS)}",
+            "Pipeline": PIPELINE,
             "Amount": str(rng.randrange(500, 50_000, 250)),
             "Deal Stage": stage,
             "Close Date": (today + timedelta(days=rng.randint(-30, 120))).isoformat(),
