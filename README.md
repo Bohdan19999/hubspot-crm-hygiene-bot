@@ -68,6 +68,28 @@ Issues found: <b>25</b> (🔴 3 · 🟠 12 · 🟡 10)
 
 All names in the example are fictional test data.
 
+## Full list of issues as CSV
+
+The Telegram message shows at most three examples per check. The full list goes right after it as a CSV attachment:
+
+| Column | Content |
+|---|---|
+| `check`, `severity` | which check found it and how serious it is |
+| `record_type`, `record_id` | `contact` or `deal`, and its HubSpot ID |
+| `name` | contact or deal name |
+| `details` | what is wrong, e.g. `no owner`, `stage 'Qualified To Buy' for 45 days (limit 30)` |
+| `hubspot_url` | link to the record in HubSpot (empty without `HUBSPOT_PORTAL_ID`) |
+| `group_id` | the same value (`dup-1`, `dup-2`, …) for every contact in one duplicate group |
+
+- **One row per issue,** except duplicates: each contact in a duplicate group gets its own row.
+- **No email addresses or other contact details,** only IDs, names and the problem.
+- **Excel-friendly:** UTF-8 with BOM, so Cyrillic names display correctly in Excel.
+- **Safe to open in a spreadsheet:** values starting with `=`, `+`, `-` or `@` get a leading apostrophe, so they can't run as formulas.
+- **Record links:** set the optional `HUBSPOT_PORTAL_ID` in `.env` to your Hub ID, the number in `app.hubspot.com/contacts/<Hub ID>/...`.
+- **`--dry-run`** writes the file to `./crm_audit.csv` (git-ignored) and sends nothing.
+- **A normal run** writes the file to a temporary folder, sends it and deletes it. Nothing is left in the working tree or in the CI checkout.
+- **`--no-csv`** turns the attachment off. If no issues are found, no file is sent.
+
 ## Security and limitations
 
 **Security**
@@ -114,7 +136,7 @@ pip install -e ".[dev]"
 
 ### 4. Configure
 
-Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=en` for an English report. Never commit `.env`.
+Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=en` for an English report and `HUBSPOT_PORTAL_ID` for record links in the CSV. Never commit `.env`.
 
 ### 5. Run locally
 
@@ -122,6 +144,7 @@ Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` 
 pytest                                                  # tests use mocks, no real API calls
 python -m crm_hygiene run --stale-days 30 --dry-run     # print the report, send nothing
 python -m crm_hygiene run --lang en --dry-run           # the same report in English
+python -m crm_hygiene run --no-csv                      # send the report without the CSV
 python -m crm_hygiene run --stale-days 30               # send the report to Telegram
 ```
 
@@ -165,7 +188,8 @@ src/crm_hygiene/
   checks.py              # six pure hygiene checks and run_all_checks
   report.py              # Telegram report layout, at most 4000 characters
   i18n.py                # report texts and plural rules: uk and en
-  telegram_notifier.py   # Telegram Bot API sendMessage
+  csv_export.py          # full list of issues as CSV (no emails, formula-safe)
+  telegram_notifier.py   # Telegram Bot API sendMessage and sendDocument
   connectors/
     hubspot_client.py    # read-only HubSpot client and mapping to models
 scripts/                 # test data generator and console previews

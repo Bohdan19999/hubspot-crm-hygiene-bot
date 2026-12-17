@@ -78,6 +78,8 @@ TEXTS: dict[str, dict[str, Any]] = {
         "reasons_joiner": " і ",
         "stage_quote": "«{stage}»",
         "unknown_stage": "невідома стадія",
+        "rows": ("рядок", "рядки", "рядків"),
+        "csv_caption": "📎 Повний список проблем у CSV: {rows}.",
     },
     "en": {
         "title": "CRM audit · {date}",
@@ -124,6 +126,8 @@ TEXTS: dict[str, dict[str, Any]] = {
         "reasons_joiner": " and ",
         "stage_quote": "“{stage}”",
         "unknown_stage": "unknown stage",
+        "rows": ("row", "rows"),
+        "csv_caption": "📎 Full list of issues as CSV: {rows}.",
     },
 }
 

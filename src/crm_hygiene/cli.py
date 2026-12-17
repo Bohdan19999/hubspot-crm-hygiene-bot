@@ -1,22 +1,30 @@
-"""Command line: python -m crm_hygiene run [--stale-days N] [--lang uk|en] [--dry-run]."""
+"""Command line: python -m crm_hygiene run [--stale-days N] [--lang uk|en] [--no-csv]
+[--dry-run]."""
 
 from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
 from collections.abc import Sequence
+from datetime import date
+from pathlib import Path
 
 from crm_hygiene.checks import DEFAULT_STALE_DAYS, run_all_checks
 from crm_hygiene.config import (
     ConfigError,
     load_hubspot_token,
+    load_portal_id,
     load_report_lang,
     load_telegram_settings,
 )
 from crm_hygiene.connectors.hubspot_client import HubSpotClient, HubSpotError
-from crm_hygiene.i18n import SUPPORTED_LANGS
+from crm_hygiene.csv_export import write_issues_csv
+from crm_hygiene.i18n import SUPPORTED_LANGS, Translator
 from crm_hygiene.report import build_report
 from crm_hygiene.telegram_notifier import TelegramError, TelegramNotifier
+
+DRY_RUN_CSV = Path("crm_audit.csv")
 
 
 def _non_negative_int(value: str) -> int:
@@ -38,14 +46,18 @@ def build_parser() -> argparse.ArgumentParser:
                           f"(default {DEFAULT_STALE_DAYS})")
     run.add_argument("--lang", choices=SUPPORTED_LANGS, default=None,
                      help="report language (default: REPORT_LANG from .env, else uk)")
+    run.add_argument("--no-csv", dest="csv", action="store_false",
+                     help="don't attach the full list of issues as CSV")
     run.add_argument("--dry-run", action="store_true",
-                     help="print the report instead of sending it to Telegram")
+                     help="print the report and write ./crm_audit.csv instead of "
+                          "sending anything to Telegram")
     return parser
 
 
-def run(stale_days: int, dry_run: bool, lang: str | None = None) -> int:
+def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = True) -> int:
     try:
         lang = lang or load_report_lang()
+        portal_id = load_portal_id() if csv else None
         # Validate Telegram settings first, so a typo fails before the slow fetch.
         notifier = None if dry_run else TelegramNotifier(*load_telegram_settings())
         with HubSpotClient(load_hubspot_token()) as client:
@@ -53,12 +65,32 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None) -> int:
             deals = client.get_deals()
         result = run_all_checks(contacts, deals, stale_days=stale_days)
         report = build_report(result, stale_days, lang=lang)
+
         if notifier is None:
             print(report)
             print(f"\n[dry-run] {len(report)} characters, nothing sent.", file=sys.stderr)
-        else:
-            notifier.send_message(report)
-            print(f"Report sent to Telegram: {result.total} issue(s).")
+            if csv:
+                rows = write_issues_csv(result, DRY_RUN_CSV, portal_id, contacts)
+                print(f"[dry-run] CSV with {rows} row(s) written to "
+                      f"{DRY_RUN_CSV.resolve()}", file=sys.stderr)
+            return 0
+
+        notifier.send_message(report)
+        print(f"Report sent to Telegram: {result.total} issue(s).")
+        if not csv:
+            return 0
+        if result.total == 0:
+            print("No issues, so no CSV attachment.")
+            return 0
+        # The CSV only lives in a temporary folder that is deleted right after sending,
+        # so it never lands in the working tree (or in a CI checkout).
+        with tempfile.TemporaryDirectory(prefix="crm_audit_") as tmp:
+            path = Path(tmp) / f"crm_audit_{date.today():%Y-%m-%d}.csv"
+            rows = write_issues_csv(result, path, portal_id, contacts)
+            caption = Translator(lang)["csv_caption"].format(
+                rows=Translator(lang).count(rows, "rows"))
+            notifier.send_document(path, caption)
+        print(f"CSV sent to Telegram: {rows} row(s).")
     except (ConfigError, HubSpotError, TelegramError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -71,5 +103,5 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")
     args = build_parser().parse_args(argv)
     if args.command == "run":
-        return run(args.stale_days, args.dry_run, args.lang)
+        return run(args.stale_days, args.dry_run, args.lang, args.csv)
     return 2

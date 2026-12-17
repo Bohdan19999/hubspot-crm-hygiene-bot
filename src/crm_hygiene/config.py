@@ -22,6 +22,17 @@ def load_hubspot_token() -> str:
     return token
 
 
+def load_portal_id() -> str | None:
+    """Return the optional HUBSPOT_PORTAL_ID (digits only), or None when it isn't set."""
+    load_dotenv()
+    portal_id = os.getenv("HUBSPOT_PORTAL_ID", "").strip()
+    if not portal_id:
+        return None
+    if not portal_id.isdigit():
+        raise ConfigError("HUBSPOT_PORTAL_ID must be the numeric Hub ID of your portal.")
+    return portal_id
+
+
 def load_report_lang() -> str:
     """Return REPORT_LANG (uk | en) from the environment or .env; default uk."""
     load_dotenv()

@@ -224,3 +224,6 @@ __marimo__/
 
 # Generated test data (scripts/make_test_data.py)
 data/
+
+# CSV written by `python -m crm_hygiene run --dry-run`
+crm_audit.csv
