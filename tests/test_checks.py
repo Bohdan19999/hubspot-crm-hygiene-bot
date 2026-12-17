@@ -174,3 +174,62 @@ def test_checks_do_not_modify_input(contacts, deals):
     before = (list(contacts), list(deals))
     run_all_checks(contacts, deals, stale_days=0, now=NOW)
     assert (contacts, deals) == before
+
+
+# ---- proof cases: duplicates and stale deals on synthetic data -------------------
+
+
+def test_duplicate_pair_by_email_only_case_and_spaces():
+    # Different name and no company on the second record, so only the email rule can match.
+    pair = [
+        contact("101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com",
+                "Kestrel Analytics"),
+        contact("102", "E.", "Halvorsen", "  EMMA.Halvorsen@KestrelAnalytics.COM\t",
+                company=None),
+    ]
+    [issue] = possible_duplicates(pair)
+    assert issue.record_id == "101"
+    assert issue.details == {"related_ids": ["102"], "reasons": ["email"]}
+
+
+def test_duplicate_pair_by_name_and_company_with_different_emails():
+    pair = [
+        contact("201", "Taras", "Moroz", "taras.moroz@nordwavesystems.com", "Nordwave Systems"),
+        contact("202", "taras ", " MOROZ", "t.moroz.private@gmail.com", "Nordwave  Systems"),
+    ]
+    [issue] = possible_duplicates(pair)
+    assert issue.record_id == "201"
+    assert issue.details == {"related_ids": ["202"], "reasons": ["name_company"]}
+
+
+def test_stale_deals_45_days_flagged_30_and_10_not():
+    deals = [
+        deal("s45", "Presentation Scheduled", days_ago=45, name="Stuck 45 days"),
+        deal("s30", "Presentation Scheduled", days_ago=30, name="Exactly 30 days"),
+        deal("s10", "Presentation Scheduled", days_ago=10, name="Fresh 10 days"),
+    ]
+    [issue] = stale_deals(deals, stale_days=30, now=NOW)
+    assert issue.record_id == "s45"
+    assert issue.details == {"stage": "Presentation Scheduled", "days": 45}
+
+
+def test_proof_cases_end_to_end_through_run_all_checks():
+    contacts = [
+        contact("101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com",
+                "Kestrel Analytics"),
+        contact("102", "E.", "Halvorsen", " Emma.Halvorsen@KESTRELANALYTICS.com ", None),
+        contact("201", "Taras", "Moroz", "taras.moroz@nordwavesystems.com", "Nordwave Systems"),
+        contact("202", "Taras", "Moroz", "t.moroz.private@gmail.com", "Nordwave Systems"),
+        contact("301", "Iryna", "Bondar", "iryna.bondar@oaklineretail.com", "Oakline Retail"),
+    ]
+    deals = [
+        deal("s45", days_ago=45),
+        deal("s30", days_ago=30),
+        deal("s10", days_ago=10),
+    ]
+    result = run_all_checks(contacts, deals, stale_days=30, now=NOW)
+
+    assert result.counts["possible_duplicates"] == 2
+    assert result.counts["stale_deals"] == 1
+    dup_ids = {i.record_id for i in result.issues if i.check == "possible_duplicates"}
+    assert dup_ids == {"101", "201"}
