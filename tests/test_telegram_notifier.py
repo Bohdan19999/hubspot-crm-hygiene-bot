@@ -101,5 +101,5 @@ def test_cli_dry_run_prints_and_sends_nothing(monkeypatch, capsys):
     monkeypatch.setattr(cli, "HubSpotClient", FakeHubSpot)
 
     assert cli.main(["run", "--stale-days", "30", "--dry-run"]) == 0
-    assert "Аудит CRM" in capsys.readouterr().out
+    assert "CRM audit" in capsys.readouterr().out
     assert telegram.call_count == 0

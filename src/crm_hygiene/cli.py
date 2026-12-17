@@ -45,7 +45,7 @@ def build_parser() -> argparse.ArgumentParser:
                      help=f"days in one stage before a deal counts as stuck "
                           f"(default {DEFAULT_STALE_DAYS})")
     run.add_argument("--lang", choices=SUPPORTED_LANGS, default=None,
-                     help="report language (default: REPORT_LANG from .env, else uk)")
+                     help="report language (default: REPORT_LANG from .env, else en)")
     run.add_argument("--no-csv", dest="csv", action="store_false",
                      help="don't attach the full list of issues as CSV")
     run.add_argument("--dry-run", action="store_true",
@@ -70,7 +70,7 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
             print(report)
             print(f"\n[dry-run] {len(report)} characters, nothing sent.", file=sys.stderr)
             if csv:
-                rows = write_issues_csv(result, DRY_RUN_CSV, portal_id, contacts)
+                rows = write_issues_csv(result, DRY_RUN_CSV, portal_id, contacts, lang)
                 print(f"[dry-run] CSV with {rows} row(s) written to "
                       f"{DRY_RUN_CSV.resolve()}", file=sys.stderr)
             return 0
@@ -86,7 +86,7 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
         # so it never lands in the working tree (or in a CI checkout).
         with tempfile.TemporaryDirectory(prefix="crm_audit_") as tmp:
             path = Path(tmp) / f"crm_audit_{date.today():%Y-%m-%d}.csv"
-            rows = write_issues_csv(result, path, portal_id, contacts)
+            rows = write_issues_csv(result, path, portal_id, contacts, lang)
             caption = Translator(lang)["csv_caption"].format(
                 rows=Translator(lang).count(rows, "rows"))
             notifier.send_document(path, caption)

@@ -18,19 +18,19 @@ A small Python CLI that runs every Monday on GitHub Actions (or by hand) and:
    - **Contacts without an owner.**
    - **Contacts without email, company or lifecycle stage** (three separate checks).
    - **Stale deals:** open deals (not Closed Won / Closed Lost) in the same stage for more than N days (default 30).
-3. Sends a short report in Ukrainian or English to a Telegram chat: counts by severity, up to three examples per check and what to do next.
+3. Sends a short report in English (or Ukrainian) to a Telegram chat: counts by severity, up to three examples per check and what to do next.
 
 **It never creates, edits or deletes anything in the CRM.**
 
 ## Report language
 
-The report can be in Ukrainian (`uk`, the default) or English (`en`). Set `REPORT_LANG` in `.env`, or override it for one run with `--lang`:
+The report can be in English (`en`, the default) or Ukrainian (`uk`). Set `REPORT_LANG` in `.env`, or override it for one run with `--lang`:
 
 ```bash
-python -m crm_hygiene run --lang en --dry-run
+python -m crm_hygiene run --lang uk --dry-run
 ```
 
-All report texts live in [`i18n.py`](src/crm_hygiene/i18n.py). Each language has its own plural rules (1 contact / 2 contacts; 1 контакт / 2 контакти / 5 контактів), and the report layout and logic are shared. The weekly GitHub Actions run uses Ukrainian unless you add `REPORT_LANG` to the workflow's environment.
+All report texts live in [`i18n.py`](src/crm_hygiene/i18n.py). Each language has its own plural rules (1 contact / 2 contacts; 1 контакт / 2 контакти / 5 контактів), and the report layout and logic are shared. The CSV caption and its `details` column use the same language as the report. The weekly GitHub Actions run sets `REPORT_LANG: en`.
 
 Example English report (Telegram renders `<b>` as bold and `<i>` as italics):
 
@@ -63,7 +63,7 @@ Issues found: <b>25</b> (🔴 3 · 🟠 12 · 🟡 10)
 2. Assign an owner to unowned contacts so someone follows up.
 3. Add a company to contacts without one.
 
-<i>This bot only reads the CRM and changes nothing in it.</i>
+<i>The bot only reads the CRM and never changes anything in it.</i>
 ```
 
 All names in the example are fictional test data.
@@ -77,7 +77,7 @@ The Telegram message shows at most three examples per check. The full list goes 
 | `check`, `severity` | which check found it and how serious it is |
 | `record_type`, `record_id` | `contact` or `deal`, and its HubSpot ID |
 | `name` | contact or deal name |
-| `details` | what is wrong, e.g. `no owner`, `stage 'Qualified To Buy' for 45 days (limit 30)` |
+| `details` | what is wrong, in the report language, e.g. `no owner`, `stage 'Qualified To Buy' for 45 days (limit 30)` |
 | `hubspot_url` | link to the record in HubSpot (empty without `HUBSPOT_PORTAL_ID`) |
 | `group_id` | the same value (`dup-1`, `dup-2`, …) for every contact in one duplicate group |
 
@@ -136,14 +136,14 @@ pip install -e ".[dev]"
 
 ### 4. Configure
 
-Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=en` for an English report and `HUBSPOT_PORTAL_ID` for record links in the CSV. Never commit `.env`.
+Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=uk` for a Ukrainian report and `HUBSPOT_PORTAL_ID` for record links in the CSV. Never commit `.env`.
 
 ### 5. Run locally
 
 ```bash
 pytest                                                  # tests use mocks, no real API calls
 python -m crm_hygiene run --stale-days 30 --dry-run     # print the report, send nothing
-python -m crm_hygiene run --lang en --dry-run           # the same report in English
+python -m crm_hygiene run --lang uk --dry-run           # the same report in Ukrainian
 python -m crm_hygiene run --no-csv                      # send the report without the CSV
 python -m crm_hygiene run --stale-days 30               # send the report to Telegram
 ```

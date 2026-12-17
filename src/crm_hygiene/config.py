@@ -34,7 +34,7 @@ def load_portal_id() -> str | None:
 
 
 def load_report_lang() -> str:
-    """Return REPORT_LANG (uk | en) from the environment or .env; default uk."""
+    """Return REPORT_LANG (en | uk) from the environment or .env; default en."""
     load_dotenv()
     lang = os.getenv("REPORT_LANG", "").strip().lower() or DEFAULT_LANG
     if lang not in SUPPORTED_LANGS:

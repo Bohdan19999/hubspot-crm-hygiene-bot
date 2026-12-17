@@ -77,7 +77,7 @@ EXPECTED = {
         "🟡 <b>Contacts without company: 1</b>",
         "✅ No issues: contacts without lifecycle stage.",
         "💡 <b>What to do:</b>",
-        "<i>This bot only reads the CRM and changes nothing in it.</i>",
+        "<i>The bot only reads the CRM and never changes anything in it.</i>",
     ],
 }
 
@@ -206,8 +206,8 @@ def test_unknown_language_is_rejected():
         Translator("de")
 
 
-@pytest.mark.parametrize(("env", "expected"), [(None, "uk"), ("", "uk"), ("en", "en"),
-                                               (" EN ", "en"), ("uk", "uk")])
+@pytest.mark.parametrize(("env", "expected"), [(None, "en"), ("", "en"), ("en", "en"),
+                                               (" UK ", "uk"), ("uk", "uk")])
 def test_load_report_lang(monkeypatch, env, expected):
     monkeypatch.setattr("crm_hygiene.config.load_dotenv", lambda: None)
     if env is None:

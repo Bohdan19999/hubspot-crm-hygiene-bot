@@ -11,8 +11,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-DEFAULT_LANG = "uk"
-SUPPORTED_LANGS = ("uk", "en")
+DEFAULT_LANG = "en"
+SUPPORTED_LANGS = ("en", "uk")
 
 
 def plural_uk(n: int, one: str, few: str, many: str) -> str:
@@ -80,6 +80,14 @@ TEXTS: dict[str, dict[str, Any]] = {
         "unknown_stage": "невідома стадія",
         "rows": ("рядок", "рядки", "рядків"),
         "csv_caption": "📎 Повний список проблем у CSV: {rows}.",
+        "csv_details": {
+            "contacts_without_owner": "немає власника",
+            "contacts_missing_company": "немає компанії",
+            "contacts_missing_lifecycle_stage": "немає стадії життєвого циклу",
+            "contacts_missing_email": "немає email",
+        },
+        "csv_duplicate": "можливий дублікат ({reasons}); контактів у групі: {size}",
+        "csv_stale": "стадія «{stage}»: {days} (ліміт {limit})",
     },
     "en": {
         "title": "CRM audit · {date}",
@@ -117,7 +125,7 @@ TEXTS: dict[str, dict[str, Any]] = {
                                                 "in the right reports.",
             "contacts_missing_company": "Add a company to contacts without one.",
         },
-        "read_only": "This bot only reads the CRM and changes nothing in it.",
+        "read_only": "The bot only reads the CRM and never changes anything in it.",
         "truncated": "Report shortened to fit Telegram's limit. Full text: "
                      "python -m crm_hygiene run --lang en --dry-run",
         "unnamed": "No name",
@@ -128,6 +136,14 @@ TEXTS: dict[str, dict[str, Any]] = {
         "unknown_stage": "unknown stage",
         "rows": ("row", "rows"),
         "csv_caption": "📎 Full list of issues as CSV: {rows}.",
+        "csv_details": {
+            "contacts_without_owner": "no owner",
+            "contacts_missing_company": "no company",
+            "contacts_missing_lifecycle_stage": "no lifecycle stage",
+            "contacts_missing_email": "no email",
+        },
+        "csv_duplicate": "possible duplicate ({reasons}); group of {size} contacts",
+        "csv_stale": "stage '{stage}' for {days} (limit {limit})",
     },
 }
 
