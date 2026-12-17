@@ -1,0 +1,147 @@
+"""Report texts in every supported language, plus plural rules.
+
+report.py holds the layout and logic once; this module holds only words. Texts are
+plain strings with str.format placeholders. Emoji and HTML tags that shape the layout
+stay in report.py. Noun forms are tuples whose length matches the language's plural
+rule: 3 forms for Ukrainian (1 / 2-4 / 5+), 2 forms for English (1 / other).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+DEFAULT_LANG = "uk"
+SUPPORTED_LANGS = ("uk", "en")
+
+
+def plural_uk(n: int, one: str, few: str, many: str) -> str:
+    """Ukrainian plural form: 1 контакт, 2 контакти, 5 контактів, 11 контактів, 21 контакт."""
+    n = abs(n)
+    if n % 10 == 1 and n % 100 != 11:
+        return one
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return few
+    return many
+
+
+def plural_en(n: int, one: str, other: str) -> str:
+    """English plural form: 1 contact, 0 contacts, 2 contacts."""
+    return one if abs(n) == 1 else other
+
+
+PLURAL_RULES: dict[str, Callable[..., str]] = {"uk": plural_uk, "en": plural_en}
+
+TEXTS: dict[str, dict[str, Any]] = {
+    "uk": {
+        "title": "Аудит CRM · {date}",
+        "checked": "Перевірено {contacts} і {deals}",
+        "contacts": ("контакт", "контакти", "контактів"),
+        "deals": ("угоду", "угоди", "угод"),
+        "days": ("день", "дні", "днів"),
+        "open_deals": ("відкрита угода", "відкриті угоди", "відкритих угод"),
+        "issues_found": "Знайдено проблем",
+        "no_issues": "Проблем не знайдено.",
+        "no_issues_tail": "CRM в порядку, так тримати!",
+        "no_stage_date": "{count} без дати входу в стадію: їх не перевірено на застій.",
+        "check_titles": {
+            "contacts_without_owner": "Контакти без власника",
+            "contacts_missing_company": "Контакти без компанії",
+            "contacts_missing_lifecycle_stage": "Контакти без стадії життєвого циклу",
+            "contacts_missing_email": "Контакти без email",
+            "possible_duplicates": "Можливі дублікати контактів",
+            "stale_deals": "Угоди без руху понад {days}",
+        },
+        "and_more": "…і ще {n}",
+        "no_problems_in": "Без проблем",
+        "what_to_do": "Що робити:",
+        "recommendations": {
+            "possible_duplicates": "Перегляньте можливі дублікати й об'єднайте ті, що "
+                                   "справді є однією людиною.",
+            "contacts_missing_email": "Знайдіть email для контактів без нього, інакше з ними "
+                                      "неможливо зв'язатися.",
+            "stale_deals": "Пройдіться з власниками по угодах без руху: оновіть стадію, "
+                           "заплануйте наступний крок або закрийте угоду.",
+            "contacts_without_owner": "Призначте власника контактам без нього, щоб ними "
+                                      "хтось займався.",
+            "contacts_missing_lifecycle_stage": "Заповніть стадію життєвого циклу, щоб "
+                                                "контакти потрапляли у правильні звіти.",
+            "contacts_missing_company": "Додайте компанію контактам без неї.",
+        },
+        "read_only": "Бот лише читає CRM і нічого в ній не змінює.",
+        "truncated": "Звіт скорочено через ліміт Telegram. Повний текст: "
+                     "python -m crm_hygiene run --dry-run",
+        "unnamed": "Без імені",
+        "duplicate_of": "збіг з id {ids}",
+        "duplicate_reasons": {"email": "той самий email",
+                              "name_company": "те саме ім'я й компанія"},
+        "reasons_joiner": " і ",
+        "stage_quote": "«{stage}»",
+        "unknown_stage": "невідома стадія",
+    },
+    "en": {
+        "title": "CRM audit · {date}",
+        "checked": "Checked {contacts} and {deals}",
+        "contacts": ("contact", "contacts"),
+        "deals": ("deal", "deals"),
+        "days": ("day", "days"),
+        "open_deals": ("open deal", "open deals"),
+        "issues_found": "Issues found",
+        "no_issues": "No issues found.",
+        "no_issues_tail": "The CRM is in good shape, keep it up!",
+        "no_stage_date": "Open deals without a stage entry date, not checked for "
+                         "staleness: {n}.",
+        "check_titles": {
+            "contacts_without_owner": "Contacts without owner",
+            "contacts_missing_company": "Contacts without company",
+            "contacts_missing_lifecycle_stage": "Contacts without lifecycle stage",
+            "contacts_missing_email": "Contacts without email",
+            "possible_duplicates": "Possible duplicate contacts",
+            "stale_deals": "Deals with no movement for over {days}",
+        },
+        "and_more": "…and {n} more",
+        "no_problems_in": "No issues",
+        "what_to_do": "What to do:",
+        "recommendations": {
+            "possible_duplicates": "Review possible duplicates and merge the ones that are "
+                                   "the same person.",
+            "contacts_missing_email": "Find an email for contacts without one, or they "
+                                      "can't be reached.",
+            "stale_deals": "Go through stalled deals with their owners: update the stage, "
+                           "plan a next step or close the deal.",
+            "contacts_without_owner": "Assign an owner to unowned contacts so someone "
+                                      "follows up.",
+            "contacts_missing_lifecycle_stage": "Set a lifecycle stage so contacts show up "
+                                                "in the right reports.",
+            "contacts_missing_company": "Add a company to contacts without one.",
+        },
+        "read_only": "This bot only reads the CRM and changes nothing in it.",
+        "truncated": "Report shortened to fit Telegram's limit. Full text: "
+                     "python -m crm_hygiene run --lang en --dry-run",
+        "unnamed": "No name",
+        "duplicate_of": "matches id {ids}",
+        "duplicate_reasons": {"email": "same email", "name_company": "same name and company"},
+        "reasons_joiner": " and ",
+        "stage_quote": "“{stage}”",
+        "unknown_stage": "unknown stage",
+    },
+}
+
+
+class Translator:
+    """Texts and plural rules for one language."""
+
+    def __init__(self, lang: str = DEFAULT_LANG) -> None:
+        if lang not in SUPPORTED_LANGS:
+            raise ValueError(f"Unsupported report language {lang!r}; "
+                             f"use one of: {', '.join(SUPPORTED_LANGS)}")
+        self.lang = lang
+        self._texts = TEXTS[lang]
+        self._plural = PLURAL_RULES[lang]
+
+    def __getitem__(self, key: str) -> Any:
+        return self._texts[key]
+
+    def count(self, n: int, noun: str) -> str:
+        """'5' + the right form of `noun` for this language: '5 контактів', '1 contact'."""
+        return f"{n} {self._plural(n, *self._texts[noun])}"

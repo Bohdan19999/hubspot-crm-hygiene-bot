@@ -6,6 +6,8 @@ import os
 
 from dotenv import load_dotenv
 
+from crm_hygiene.i18n import DEFAULT_LANG, SUPPORTED_LANGS
+
 
 class ConfigError(RuntimeError):
     """A required setting is missing or invalid."""
@@ -18,6 +20,16 @@ def load_hubspot_token() -> str:
     if not token:
         raise ConfigError("HUBSPOT_TOKEN is not set: add it to .env (see .env.example).")
     return token
+
+
+def load_report_lang() -> str:
+    """Return REPORT_LANG (uk | en) from the environment or .env; default uk."""
+    load_dotenv()
+    lang = os.getenv("REPORT_LANG", "").strip().lower() or DEFAULT_LANG
+    if lang not in SUPPORTED_LANGS:
+        raise ConfigError(f"REPORT_LANG={lang!r} is not supported: use "
+                          f"{' or '.join(SUPPORTED_LANGS)}.")
+    return lang
 
 
 def load_telegram_settings() -> tuple[str, str]:

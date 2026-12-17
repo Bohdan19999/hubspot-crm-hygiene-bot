@@ -4,13 +4,13 @@ from decimal import Decimal
 import pytest
 
 from crm_hygiene.checks import Issue, Severity, run_all_checks
+from crm_hygiene.i18n import plural_uk
 from crm_hygiene.models import Contact, Deal
 from crm_hygiene.report import (
     MAX_LENGTH,
-    TRUNCATION_NOTE,
     build_report,
     mask_email,
-    plural_uk,
+    truncation_note,
 )
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -122,7 +122,7 @@ def test_long_report_is_truncated_with_note():
     text = build_report(result, 30, today=TODAY)
 
     assert len(text) <= MAX_LENGTH
-    assert text.endswith(TRUNCATION_NOTE)
+    assert text.endswith(truncation_note("uk"))
     assert text.startswith("🧹 <b>Аудит CRM")
     assert text.count("<b>") == text.count("</b>")  # no tag cut in half
 

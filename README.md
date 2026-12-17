@@ -18,9 +18,55 @@ A small Python CLI that runs every Monday on GitHub Actions (or by hand) and:
    - **Contacts without an owner.**
    - **Contacts without email, company or lifecycle stage** (three separate checks).
    - **Stale deals:** open deals (not Closed Won / Closed Lost) in the same stage for more than N days (default 30).
-3. Sends a short report (in Ukrainian) to a Telegram chat: counts by severity, up to three examples per check and what to do next.
+3. Sends a short report in Ukrainian or English to a Telegram chat: counts by severity, up to three examples per check and what to do next.
 
 **It never creates, edits or deletes anything in the CRM.**
+
+## Report language
+
+The report can be in Ukrainian (`uk`, the default) or English (`en`). Set `REPORT_LANG` in `.env`, or override it for one run with `--lang`:
+
+```bash
+python -m crm_hygiene run --lang en --dry-run
+```
+
+All report texts live in [`i18n.py`](src/crm_hygiene/i18n.py). Each language has its own plural rules (1 contact / 2 contacts; 1 контакт / 2 контакти / 5 контактів), and the report layout and logic are shared. The weekly GitHub Actions run uses Ukrainian unless you add `REPORT_LANG` to the workflow's environment.
+
+Example English report (Telegram renders `<b>` as bold and `<i>` as italics):
+
+```
+🧹 <b>CRM audit · 17.12.2026</b>
+Checked 74 contacts and 25 deals
+Issues found: <b>25</b> (🔴 3 · 🟠 12 · 🟡 10)
+
+🔴 <b>Contacts without email: 3</b>
+• Natalia Rudenko (id 954276348094)
+• Oleh Savchuk (id 954318103768)
+• Noah Kravets (id 954351815880)
+
+🟠 <b>Contacts without owner: 12</b>
+• Maria Johnson (Sample Contact) (id 935434325204)
+• Brian Halligan (Sample Contact) (id 935474417879)
+• Dmytro Kravets (id 954294548685)
+…and 9 more
+
+🟡 <b>Contacts without company: 10</b>
+• Viktoriia Tkachuk (id 954289224923)
+• Serhii Melnyk (id 954294548686)
+• Yurii Ashdown (id 954296347878)
+…and 7 more
+
+✅ No issues: possible duplicate contacts, deals with no movement for over 30 days, contacts without lifecycle stage.
+
+💡 <b>What to do:</b>
+1. Find an email for contacts without one, or they can't be reached.
+2. Assign an owner to unowned contacts so someone follows up.
+3. Add a company to contacts without one.
+
+<i>This bot only reads the CRM and changes nothing in it.</i>
+```
+
+All names in the example are fictional test data.
 
 ## Security and limitations
 
@@ -68,13 +114,14 @@ pip install -e ".[dev]"
 
 ### 4. Configure
 
-Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Never commit `.env`.
+Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=en` for an English report. Never commit `.env`.
 
 ### 5. Run locally
 
 ```bash
 pytest                                                  # tests use mocks, no real API calls
 python -m crm_hygiene run --stale-days 30 --dry-run     # print the report, send nothing
+python -m crm_hygiene run --lang en --dry-run           # the same report in English
 python -m crm_hygiene run --stale-days 30               # send the report to Telegram
 ```
 
@@ -116,7 +163,8 @@ src/crm_hygiene/
   config.py              # settings from the environment / .env
   models.py              # Contact, Deal, Owner: CRM-agnostic dataclasses
   checks.py              # six pure hygiene checks and run_all_checks
-  report.py              # Telegram report in Ukrainian, at most 4000 characters
+  report.py              # Telegram report layout, at most 4000 characters
+  i18n.py                # report texts and plural rules: uk and en
   telegram_notifier.py   # Telegram Bot API sendMessage
   connectors/
     hubspot_client.py    # read-only HubSpot client and mapping to models
