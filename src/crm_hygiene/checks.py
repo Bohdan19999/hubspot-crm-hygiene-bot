@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
@@ -37,6 +37,8 @@ class Issue:
     record_name: str = ""
     details: dict[str, Any] = field(default_factory=dict)
     record_type: str = "contact"  # contact | company | deal
+    # Active owner who should fix it; None when nobody can (no owner, deactivated owner).
+    owner_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,7 +86,14 @@ def _missing_field(
     what: str,
 ) -> list[Issue]:
     return [
-        Issue(check, severity, c.id, f"{_label(c)} has no {what}", record_name=_name(c))
+        Issue(
+            check,
+            severity,
+            c.id,
+            f"{_label(c)} has no {what}",
+            record_name=_name(c),
+            owner_id=None if _blank(c.owner_id) else c.owner_id,
+        )
         for c in contacts
         if _blank(get(c))
     ]
@@ -239,6 +248,7 @@ def possible_duplicates(
                 f"[{others_txt}]: {why}",
                 record_name=_name(first),
                 details=details,
+                owner_id=None if _blank(first.owner_id) else first.owner_id,
             )
         )
     return issues
@@ -303,6 +313,11 @@ def stale_deals(
                     record_name=name,
                     details=details,
                     record_type="deal",
+                    owner_id=(
+                        None
+                        if _blank(d.owner_id) or d.owner_id in deactivated_owner_ids
+                        else d.owner_id
+                    ),
                 )
             )
     if activities is not None:
@@ -333,6 +348,7 @@ def run_all_checks(
     deactivated_owners: Sequence[Owner] = (),
     activities: Mapping[str, Sequence[Activity]] | None = None,
 ) -> CheckResult:
+    gone = {o.id for o in deactivated_owners}
     issues = [
         *possible_duplicates(contacts, histories),
         *contacts_without_owner(contacts),
@@ -340,8 +356,10 @@ def run_all_checks(
         *contacts_missing_company(contacts),
         *contacts_missing_lifecycle_stage(contacts),
         *contacts_missing_email(contacts),
-        *stale_deals(deals, stale_days, now, activities, {o.id for o in deactivated_owners}),
+        *stale_deals(deals, stale_days, now, activities, gone),
     ]
+    # A deactivated owner can't fix anything: those issues belong to nobody.
+    issues = [replace(i, owner_id=None) if i.owner_id in gone else i for i in issues]
     counts = dict.fromkeys(CHECK_NAMES, 0)
     by_severity = dict.fromkeys((s.value for s in Severity), 0)
     for issue in issues:

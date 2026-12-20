@@ -105,6 +105,15 @@ TEXTS: dict[str, dict[str, Any]] = {
         "csv_duplicate": "можливий дублікат ({reasons}); контактів у групі: {size}",
         "csv_deactivated_owner": "власника деактивовано: {owner}",
         "csv_stale": "стадія «{stage}»: {days} (ліміт {limit})",
+        "owner_title": "Ваші записи для виправлення · {date}",
+        "owner_intro": "{name}, у вас {records} з проблемами",
+        "owner_footer": "Це ваш особистий список: тут лише записи, де ви власник. "
+        "Бот лише читає CRM і нічого в ній не змінює.",
+        "records": ("запис", "записи", "записів"),
+        "owners": ("власнику", "власникам", "власникам"),
+        "owners_sent": "Особисті списки надіслано {owners}.",
+        "owners_unrouted": "Власників без налаштованого чату: {n}, їхні записи лише в цьому звіті.",
+        "owner_csv_caption": "📎 Ваші записи у CSV: {rows}.",
     },
     "en": {
         "title": "CRM audit · {date}",
@@ -172,6 +181,15 @@ TEXTS: dict[str, dict[str, Any]] = {
         "csv_duplicate": "possible duplicate ({reasons}); group of {size} contacts",
         "csv_deactivated_owner": "owner deactivated: {owner}",
         "csv_stale": "stage '{stage}' for {days} (limit {limit})",
+        "owner_title": "Your records to fix · {date}",
+        "owner_intro": "{name}, you have {records} with issues",
+        "owner_footer": "This is your personal list: only records you own. "
+        "The bot only reads the CRM and never changes anything in it.",
+        "records": ("record", "records"),
+        "owners": ("owner", "owners"),
+        "owners_sent": "Personal lists sent to {owners}.",
+        "owners_unrouted": "Owners with no chat set up: {n}; their records are only in this report.",
+        "owner_csv_caption": "📎 Your records as CSV: {rows}.",
     },
 }
 

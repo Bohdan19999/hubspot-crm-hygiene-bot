@@ -113,6 +113,30 @@ The Telegram message shows at most three examples per check. The full list goes 
 - **A normal run** writes the file to a temporary folder, sends it and deletes it. Nothing is left in the working tree or in the CI checkout.
 - **`--no-csv`** turns the attachment off. If no issues are found, no file is sent.
 
+## Personal report for each owner
+
+The shared report tells the team lead what is wrong. To get it fixed, each owner can also get a private message with **only the records they own**, plus their own CSV.
+
+- **Who owns an issue:** the contact's or deal's HubSpot owner; for a duplicate group, the owner of its first contact.
+- **Who gets a personal report:** every owner with at least one issue and a Telegram chat in the owner routes.
+- **Everything else stays in the shared report only:** owners without a route, records without an owner, and records of deactivated owners. The shared report still lists everything, and ends with a line saying how many owners got their own list and how many have no chat set up.
+- **One failing chat doesn't stop the others.** The run reports which owner failed and exits with code 1.
+
+Set the routes in `.env` (or as a GitHub secret). The key is a HubSpot owner ID or the owner's email; the value is the Telegram chat ID of that person's private chat with the bot (they must press **Start** in the bot once, or Telegram refuses the message):
+
+```
+OWNER_ROUTES=111111111=200000001, olena.demo@example.com=200000002
+```
+
+Or keep them in a JSON file, like [examples/owner_routes.example.json](examples/owner_routes.example.json) (made-up data), and point `OWNER_ROUTES_FILE` at it. `owner_routes.json` is git-ignored. If both are set, `OWNER_ROUTES` wins for the same key. Routes that match no active owner are reported as a warning.
+
+```bash
+python -m crm_hygiene run --dry-run              # also prints every personal report; chat IDs masked
+python -m crm_hygiene run --no-owner-reports     # shared report only, even with routes set
+```
+
+Without routes, the bot behaves exactly as before and doesn't even read the owner list.
+
 ## Security and limitations
 
 **Security**
@@ -126,7 +150,7 @@ The Telegram message shows at most three examples per check. The full list goes 
 
 **Limitations**
 
-- **Names do go to Telegram.** Send the report to a private chat or a closed group, not a public channel.
+- **Names do go to Telegram.** Send the report to a private chat or a closed group, not a public channel. Personal reports go to each owner's own chat and only hold their records.
 - **HubSpot merges contacts with the same email on import,** so exact-email duplicates rarely exist in HubSpot. The duplicate check mostly catches contacts added by hand or through integrations, and same-name-and-company matches.
 - **The suggested main record is a hint, not a decision.** Deals count first, then notes, meetings and tasks together, then the latest activity. Records with equal history get no mark.
 - **Only meetings and tasks linked to the deal itself count as its next action.** One that is linked only to the contact is not seen. Overdue tasks and tasks without a due date don't count either.
@@ -164,7 +188,7 @@ pip install -e ".[dev]"
 
 ### 4. Configure
 
-Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=uk` for a Ukrainian report and `HUBSPOT_PORTAL_ID` for record links in the CSV. Never commit `.env`.
+Copy `.env.example` to `.env` and fill in `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Optionally set `REPORT_LANG=uk` for a Ukrainian report and `HUBSPOT_PORTAL_ID` for record links in the CSV. Add `OWNER_ROUTES` to send each owner their own list (see [Personal report for each owner](#personal-report-for-each-owner)). Never commit `.env`.
 
 ### 5. Run locally
 
@@ -178,7 +202,7 @@ python -m crm_hygiene run --stale-days 30               # send the report to Tel
 
 ### 6. Run every week on GitHub Actions
 
-1. In your GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`.
+1. In your GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret** and add `HUBSPOT_TOKEN`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`. Add `OWNER_ROUTES` too if owners should get personal reports.
 2. Open **Actions → Weekly CRM audit → Run workflow** to test it once by hand.
 3. After that, it runs every Monday at 07:00 UTC ([weekly-audit.yml](.github/workflows/weekly-audit.yml)). [tests.yml](.github/workflows/tests.yml) runs `ruff` and `pytest` on every push.
 
@@ -219,10 +243,12 @@ src/crm_hygiene/
   report.py              # Telegram report layout, split into messages of at most 4000 characters
   i18n.py                # report texts and plural rules: uk and en
   csv_export.py          # full list of issues as CSV (no emails, formula-safe)
+  owner_reports.py       # split issues by owner and build each owner's personal report
   telegram_notifier.py   # Telegram Bot API sendMessage and sendDocument
   connectors/
     hubspot_client.py    # read-only HubSpot client and mapping to models
 scripts/                 # test data generator and console previews
+examples/                # owner_routes.example.json (made-up data)
 tests/
 .github/workflows/       # weekly audit and tests
 docs/PLAN.md

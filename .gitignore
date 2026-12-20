@@ -227,3 +227,6 @@ data/
 
 # CSV written by `python -m crm_hygiene run --dry-run`
 crm_audit.csv
+
+# Owner -> Telegram chat routes for personal reports (real IDs, never commit)
+owner_routes.json
