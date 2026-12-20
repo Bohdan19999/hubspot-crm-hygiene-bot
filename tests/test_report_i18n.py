@@ -9,7 +9,7 @@ from crm_hygiene.checks import run_all_checks
 from crm_hygiene.config import ConfigError, load_report_lang
 from crm_hygiene.i18n import PLURAL_RULES, SUPPORTED_LANGS, TEXTS, Translator, plural_en
 from crm_hygiene.models import Contact, Deal
-from crm_hygiene.report import MAX_LENGTH, build_report, truncation_note
+from crm_hygiene.report import MAX_LENGTH, build_report, split_message
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 12, 14)
@@ -158,10 +158,10 @@ def test_full_report_is_well_formed(result, lang):
 
 
 @pytest.mark.parametrize("lang", SUPPORTED_LANGS)
-def test_long_report_is_truncated_with_note_in_same_language(lang):
+def test_long_report_is_split_without_losing_lines(lang):
     many = run_all_checks(
         [
-            contact(str(i), "N" * 900, str(i), None, company=None, stage=None, owner=None)
+            contact(str(i), "&" * 900, str(i), None, company=None, stage=None, owner=None)
             for i in range(5)
         ],
         [],
@@ -169,9 +169,13 @@ def test_long_report_is_truncated_with_note_in_same_language(lang):
         now=NOW,
     )
     text = build_report(many, 30, today=TODAY, lang=lang)
-    assert len(text) <= MAX_LENGTH
-    assert text.endswith(truncation_note(lang))
-    _assert_well_formed(text)
+    parts = split_message(text)
+
+    assert len(text) > MAX_LENGTH and len(parts) > 1
+    for part in parts:
+        _assert_well_formed(part)
+    lines = [line for part in parts for line in part.splitlines() if line]
+    assert lines == [line for line in text.splitlines() if line]
 
 
 # ---- English specifics ----------------------------------------------------------
@@ -260,6 +264,9 @@ class _FakeHubSpot:
 
     def get_deals(self):
         return []
+
+    def get_contact_histories(self, contacts):
+        return {}
 
 
 def test_cli_lang_flag_overrides_env(monkeypatch, capsys):

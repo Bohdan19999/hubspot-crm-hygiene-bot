@@ -89,13 +89,18 @@ def build_rows(
                 (rid, names.get(rid, "")) for rid in issue.details.get("related_ids", [])
             ]
             details = _details(t, issue, result.stale_days, len(members))
+            histories = issue.details.get("histories", {})
+            main_id = issue.details.get("main_id")
             for rid, name in members:
+                extra = f"; {t.history(histories[rid])}" if rid in histories else ""
+                if rid == main_id:
+                    extra += f"; {t['main_record']}"
                 rows.append(
                     {
                         **base,
                         "record_id": rid,
                         "name": name,
-                        "details": details,
+                        "details": details + extra,
                         "hubspot_url": record_url(record_type, rid, portal_id),
                         "group_id": f"dup-{group_no}",
                     }

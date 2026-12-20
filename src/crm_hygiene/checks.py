@@ -9,13 +9,13 @@ Messages never contain email addresses, so they are safe to print or send as is.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from crm_hygiene.models import Contact, Deal
+from crm_hygiene.models import Contact, ContactHistory, Deal
 
 DEFAULT_STALE_DAYS = 30
 CLOSED_STAGES = frozenset({"closed won", "closed lost"})
@@ -119,12 +119,35 @@ def contacts_missing_email(contacts: Iterable[Contact]) -> list[Issue]:
     )
 
 
-def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
+def _history_rank(h: ContactHistory) -> tuple[int, int, datetime]:
+    never = datetime.min.replace(tzinfo=UTC)
+    return (h.deals, h.notes + h.meetings + h.tasks, h.last_activity_at or never)
+
+
+def _main_record(histories: Mapping[str, ContactHistory]) -> str | None:
+    """ID of the record with the most history, or None when there is no clear winner.
+
+    Deals count first, then notes + meetings + tasks, then the latest activity.
+    """
+    ranked = sorted(histories, key=lambda i: _history_rank(histories[i]), reverse=True)
+    best, second = ranked[0], ranked[1]
+    if _history_rank(histories[best]) == _history_rank(histories[second]):
+        return None
+    return best
+
+
+def possible_duplicates(
+    contacts: Sequence[Contact],
+    histories: Mapping[str, ContactHistory] | None = None,
+) -> list[Issue]:
     """One issue per group of contacts that look like the same person.
 
     Two contacts match when their normalized email is equal, or when first name,
     last name and company are all present and equal after normalization. Matches
     chain: if A~B by email and B~C by name, A, B and C form one group.
+
+    With `histories` (by contact ID), each issue also says what history every member
+    has and which one looks like the main record.
     """
     parent = list(range(len(contacts)))
 
@@ -164,6 +187,15 @@ def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
         first, *others = (contacts[i] for i in members)
         why = " and ".join(sorted(group_reasons[root]))
         others_txt = ", ".join(o.id for o in others)
+        details: dict[str, Any] = {
+            "related_ids": [o.id for o in others],
+            "reasons": sorted(
+                "email" if r == "same email" else "name_company" for r in group_reasons[root]
+            ),
+        }
+        if histories is not None:
+            group = {c.id: histories.get(c.id, ContactHistory()) for c in (first, *others)}
+            details |= {"histories": group, "main_id": _main_record(group)}
         issues.append(
             Issue(
                 "possible_duplicates",
@@ -172,13 +204,7 @@ def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
                 f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
                 f"[{others_txt}]: {why}",
                 record_name=_name(first),
-                details={
-                    "related_ids": [o.id for o in others],
-                    "reasons": sorted(
-                        "email" if r == "same email" else "name_company"
-                        for r in group_reasons[root]
-                    ),
-                },
+                details=details,
             )
         )
     return issues
@@ -221,12 +247,13 @@ def stale_deals(
     return issues
 
 
+# Report and CSV order: duplicates always come first.
 CHECK_NAMES = (
+    "possible_duplicates",
     "contacts_without_owner",
     "contacts_missing_company",
     "contacts_missing_lifecycle_stage",
     "contacts_missing_email",
-    "possible_duplicates",
     "stale_deals",
 )
 
@@ -236,13 +263,15 @@ def run_all_checks(
     deals: Sequence[Deal],
     stale_days: int = DEFAULT_STALE_DAYS,
     now: datetime | None = None,
+    *,
+    histories: Mapping[str, ContactHistory] | None = None,
 ) -> CheckResult:
     issues = [
+        *possible_duplicates(contacts, histories),
         *contacts_without_owner(contacts),
         *contacts_missing_company(contacts),
         *contacts_missing_lifecycle_stage(contacts),
         *contacts_missing_email(contacts),
-        *possible_duplicates(contacts),
         *stale_deals(deals, stale_days, now),
     ]
     counts = dict.fromkeys(CHECK_NAMES, 0)

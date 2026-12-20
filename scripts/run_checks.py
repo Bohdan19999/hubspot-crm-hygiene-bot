@@ -11,7 +11,8 @@ from __future__ import annotations
 import argparse
 import sys
 
-from crm_hygiene.checks import DEFAULT_STALE_DAYS, run_all_checks
+from crm_hygiene.audit import run_audit
+from crm_hygiene.checks import DEFAULT_STALE_DAYS
 from crm_hygiene.config import ConfigError, load_hubspot_token
 from crm_hygiene.connectors.hubspot_client import HubSpotClient, HubSpotError
 
@@ -33,13 +34,10 @@ def main() -> int:
 
     try:
         with HubSpotClient(load_hubspot_token()) as client:
-            contacts = client.get_contacts()
-            deals = client.get_deals()
+            result, _ = run_audit(client, args.stale_days)
     except (ConfigError, HubSpotError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-
-    result = run_all_checks(contacts, deals, stale_days=args.stale_days)
 
     print(
         f"Checked {result.contacts_checked} contacts and {result.deals_checked} deals "

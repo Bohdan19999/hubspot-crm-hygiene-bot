@@ -55,18 +55,18 @@ def result():
     return run_all_checks(CONTACTS, DEALS, stale_days=30, now=NOW)
 
 
-# Captured from the code BEFORE English became the default (commit a3e2483).
+# The exact Ukrainian report, so an accidental change in wording or layout is noticed.
 UK_GOLDEN = "\n".join(  # noqa: FLY002 - one line per report line
     [
         "🧹 <b>Аудит CRM · 14.12.2026</b>",
         "Перевірено 9 контактів і 2 угоди",
         "Знайдено проблем: <b>9</b> (🔴 3 · 🟠 5 · 🟡 1)",
         "",
-        "🔴 <b>Контакти без email: 1</b>",
-        "• Anna Lysenko (id 5)",
-        "",
         "🔴 <b>Можливі дублікати контактів: 1</b>",
         "• Emma Halvorsen (id 1): збіг з id 2 (той самий email і те саме ім'я й компанія)",
+        "",
+        "🔴 <b>Контакти без email: 1</b>",
+        "• Anna Lysenko (id 5)",
         "",
         "🔴 <b>Угоди без руху понад 30 днів: 1</b>",
         "• Kestrel Analytics – Pilot project (id d1): «Qualified To Buy», 45 днів",
@@ -83,8 +83,8 @@ UK_GOLDEN = "\n".join(  # noqa: FLY002 - one line per report line
         "✅ Без проблем: контакти без стадії життєвого циклу.",
         "",
         "💡 <b>Що робити:</b>",
-        "1. Знайдіть email для контактів без нього, інакше з ними неможливо зв'язатися.",
-        "2. Перегляньте можливі дублікати й об'єднайте ті, що справді є однією людиною.",
+        "1. Перегляньте можливі дублікати й об'єднайте ті, що справді є однією людиною.",
+        "2. Знайдіть email для контактів без нього, інакше з ними неможливо зв'язатися.",
         "3. Пройдіться з власниками по угодах без руху: оновіть стадію, заплануйте наступний крок або закрийте угоду.",
         "4. Призначте власника контактам без нього, щоб ними хтось займався.",
         "5. Додайте компанію контактам без неї.",
@@ -102,14 +102,14 @@ UK_GOLDEN_CLEAN = "\n".join(  # noqa: FLY002
 )
 
 
-# ---- Ukrainian is unchanged -------------------------------------------------------
+# ---- Ukrainian golden report -------------------------------------------------------
 
 
-def test_ukrainian_report_is_byte_for_byte_unchanged(result):
+def test_ukrainian_report_matches_golden(result):
     assert build_report(result, 30, today=TODAY, lang="uk") == UK_GOLDEN
 
 
-def test_ukrainian_clean_report_is_unchanged():
+def test_ukrainian_clean_report_matches_golden():
     clean = run_all_checks(
         [contact("1", "Emma", "Halvorsen", "e@x.com")], [], stale_days=30, now=NOW
     )
@@ -189,6 +189,9 @@ class FakeHubSpot:
 
     def get_deals(self):
         return DEALS
+
+    def get_contact_histories(self, contacts):
+        return {}
 
 
 @pytest.fixture

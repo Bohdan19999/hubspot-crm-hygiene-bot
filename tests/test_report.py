@@ -7,10 +7,9 @@ from crm_hygiene.checks import Issue, Severity, run_all_checks
 from crm_hygiene.i18n import plural_uk
 from crm_hygiene.models import Contact, Deal
 from crm_hygiene.report import (
-    MAX_LENGTH,
     build_report,
     mask_email,
-    truncation_note,
+    split_message,
 )
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
@@ -85,7 +84,7 @@ def test_clean_line_lists_every_zero_check_in_severity_order():
     )
     text = build_report(result, 30, today=TODAY, lang="uk")
     assert (
-        "✅ Без проблем: контакти без email, можливі дублікати контактів, "
+        "✅ Без проблем: можливі дублікати контактів, контакти без email, "
         "угоди без руху понад 30 днів, контакти без стадії життєвого циклу, "
         "контакти без компанії."
     ) in text
@@ -130,22 +129,16 @@ def test_names_are_html_escaped():
     assert "<b>Evil" not in text
 
 
-def test_long_report_is_truncated_with_note():
-    result = run_all_checks(
-        [
-            contact(str(i), "N" * 900, str(i), owner=None, company=None, stage=None, email=None)
-            for i in range(5)
-        ],
-        [],
-        stale_days=30,
-        now=NOW,
-    )
-    text = build_report(result, 30, today=TODAY, lang="uk")
+def test_split_message_keeps_short_text_in_one_part():
+    assert split_message("a\n\nb", limit=10) == ["a\n\nb"]
 
-    assert len(text) <= MAX_LENGTH
-    assert text.endswith(truncation_note("uk"))
-    assert text.startswith("🧹 <b>Аудит CRM")
-    assert text.count("<b>") == text.count("</b>")  # no tag cut in half
+
+def test_split_message_prefers_section_boundaries():
+    assert split_message("aaaa\naaaa\n\nbbbb\n\ncc", limit=12) == ["aaaa\naaaa", "bbbb\n\ncc"]
+
+
+def test_split_message_splits_a_long_section_between_lines():
+    assert split_message("top\n\naaaa\nbbbb\ncccc", limit=9) == ["top", "aaaa\nbbbb", "cccc"]
 
 
 def test_stale_days_title_uses_plural():

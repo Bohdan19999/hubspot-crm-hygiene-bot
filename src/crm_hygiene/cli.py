@@ -10,7 +10,8 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
-from crm_hygiene.checks import DEFAULT_STALE_DAYS, run_all_checks
+from crm_hygiene.audit import run_audit
+from crm_hygiene.checks import DEFAULT_STALE_DAYS
 from crm_hygiene.config import (
     ConfigError,
     load_hubspot_token,
@@ -21,7 +22,7 @@ from crm_hygiene.config import (
 from crm_hygiene.connectors.hubspot_client import HubSpotClient, HubSpotError
 from crm_hygiene.csv_export import write_issues_csv
 from crm_hygiene.i18n import SUPPORTED_LANGS, Translator
-from crm_hygiene.report import build_report
+from crm_hygiene.report import build_report, split_message
 from crm_hygiene.telegram_notifier import TelegramError, TelegramNotifier
 
 DRY_RUN_CSV = Path("crm_audit.csv")
@@ -74,14 +75,17 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
         # Validate Telegram settings first, so a typo fails before the slow fetch.
         notifier = None if dry_run else TelegramNotifier(*load_telegram_settings())
         with HubSpotClient(load_hubspot_token()) as client:
-            contacts = client.get_contacts()
-            deals = client.get_deals()
-        result = run_all_checks(contacts, deals, stale_days=stale_days)
+            result, contacts = run_audit(client, stale_days)
         report = build_report(result, stale_days, lang=lang)
+        messages = split_message(report)
 
         if notifier is None:
             print(report)
-            print(f"\n[dry-run] {len(report)} characters, nothing sent.", file=sys.stderr)
+            print(
+                f"\n[dry-run] {len(report)} characters in {len(messages)} message(s), "
+                "nothing sent.",
+                file=sys.stderr,
+            )
             if csv:
                 rows = write_issues_csv(result, DRY_RUN_CSV, portal_id, contacts, lang)
                 print(
@@ -90,7 +94,8 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
                 )
             return 0
 
-        notifier.send_message(report)
+        for message in messages:
+            notifier.send_message(message)
         print(f"Report sent to Telegram: {result.total} issue(s).")
         if not csv:
             return 0

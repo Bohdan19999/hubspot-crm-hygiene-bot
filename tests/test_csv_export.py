@@ -306,6 +306,9 @@ class FakeHubSpot:
     def get_deals(self):
         return DEALS
 
+    def get_contact_histories(self, contacts):
+        return {}
+
 
 @pytest.fixture
 def fake_crm(monkeypatch):

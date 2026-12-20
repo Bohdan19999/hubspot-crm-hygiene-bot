@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from crm_hygiene.models import ContactHistory
+
 DEFAULT_LANG = "en"
 SUPPORTED_LANGS = ("en", "uk")
 
@@ -69,10 +71,12 @@ TEXTS: dict[str, dict[str, Any]] = {
             "contacts_missing_company": "Додайте компанію контактам без неї.",
         },
         "read_only": "Бот лише читає CRM і нічого в ній не змінює.",
-        "truncated": "Звіт скорочено через ліміт Telegram. Повний текст: "
-        "python -m crm_hygiene run --dry-run",
         "unnamed": "Без імені",
         "duplicate_of": "збіг з id {ids}",
+        "history": "угоди: {deals} · нотатки: {notes} · зустрічі: {meetings} · "
+        "задачі: {tasks} · остання активність: {last}",
+        "no_activity": "немає",
+        "main_record": "імовірно головний",
         "duplicate_reasons": {
             "email": "той самий email",
             "name_company": "те саме ім'я й компанія",
@@ -126,10 +130,12 @@ TEXTS: dict[str, dict[str, Any]] = {
             "contacts_missing_company": "Add a company to contacts without one.",
         },
         "read_only": "The bot only reads the CRM and never changes anything in it.",
-        "truncated": "Report shortened to fit Telegram's limit. Full text: "
-        "python -m crm_hygiene run --lang en --dry-run",
         "unnamed": "No name",
         "duplicate_of": "matches id {ids}",
+        "history": "deals: {deals} · notes: {notes} · meetings: {meetings} · "
+        "tasks: {tasks} · last activity: {last}",
+        "no_activity": "none",
+        "main_record": "suggested main record",
         "duplicate_reasons": {"email": "same email", "name_company": "same name and company"},
         "reasons_joiner": " and ",
         "stage_quote": "“{stage}”",
@@ -166,3 +172,10 @@ class Translator:
     def count(self, n: int, noun: str) -> str:
         """'5' + the right form of `noun` for this language: '5 контактів', '1 contact'."""
         return f"{n} {self._plural(n, *self._texts[noun])}"
+
+    def history(self, h: ContactHistory) -> str:
+        """'deals: 2 · notes: 3 · ... · last activity: 10.12.2026'."""
+        last = f"{h.last_activity_at:%d.%m.%Y}" if h.last_activity_at else self["no_activity"]
+        return self["history"].format(
+            deals=h.deals, notes=h.notes, meetings=h.meetings, tasks=h.tasks, last=last
+        )

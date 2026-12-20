@@ -20,6 +20,18 @@ class Contact:
     company: str | None
     lifecycle_stage: str | None
     owner_id: str | None
+    last_activity_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ContactHistory:
+    """How much CRM history hangs on one contact; used to compare duplicates."""
+
+    deals: int = 0
+    notes: int = 0
+    meetings: int = 0
+    tasks: int = 0
+    last_activity_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)

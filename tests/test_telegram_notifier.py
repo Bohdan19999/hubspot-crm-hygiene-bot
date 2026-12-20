@@ -109,6 +109,9 @@ def test_cli_dry_run_prints_and_sends_nothing(monkeypatch, capsys):
         def get_deals(self):
             return []
 
+        def get_contact_histories(self, contacts):
+            return {}
+
     telegram = respx.post(url__startswith=API_URL)
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")
     monkeypatch.setattr(cli, "HubSpotClient", FakeHubSpot)
