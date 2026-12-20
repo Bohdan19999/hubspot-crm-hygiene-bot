@@ -154,7 +154,7 @@ def _send_csv(
     # The CSV only lives in a temporary folder that is deleted right after sending,
     # so it never lands in the working tree (or in a CI checkout).
     with tempfile.TemporaryDirectory(prefix="crm_audit_") as tmp:
-        path = Path(tmp) / f"crm_audit_{date.today():%Y-%m-%d}.csv"  # noqa: DTZ011
+        path = Path(tmp) / f"crm_audit_{date.today():%Y-%m-%d}.csv"
         rows = write_issues_csv(result, path, portal_id, contacts, lang)
         notifier.send_document(path, t[caption_key].format(rows=t.count(rows, "rows")))
     return rows

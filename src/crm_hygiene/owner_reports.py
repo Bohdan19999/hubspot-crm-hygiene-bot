@@ -110,7 +110,7 @@ def build_owner_report(
 ) -> str:
     """Telegram HTML with one owner's records. Send it through report.split_message."""
     t = Translator(lang)
-    today = today or date.today()  # noqa: DTZ011 - report date in local time, like report.py
+    today = today or date.today()
     result = report.result
     stale_days = result.stale_days
     sev = result.by_severity
