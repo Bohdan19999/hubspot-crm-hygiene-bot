@@ -7,6 +7,8 @@ SETTINGS = (
     "TELEGRAM_CHAT_ID",
     "REPORT_LANG",
     "STALE_DEAL_DAYS",
+    "OWNER_ROUTES",
+    "OWNER_ROUTES_FILE",
 )
 
 

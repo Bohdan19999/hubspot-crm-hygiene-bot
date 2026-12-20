@@ -1,0 +1,5 @@
+{
+  "_comment": "Made-up example. Copy to owner_routes.json (git-ignored), set OWNER_ROUTES_FILE=owner_routes.json. Keys: HubSpot owner ID or owner email. Values: Telegram chat ID of that owner's private chat with the bot.",
+  "111111111": "200000001",
+  "olena.demo@example.com": "200000002"
+}
