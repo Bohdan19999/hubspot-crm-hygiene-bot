@@ -20,6 +20,18 @@ class Contact:
     company: str | None
     lifecycle_stage: str | None
     owner_id: str | None
+    last_activity_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ContactHistory:
+    """How much CRM history hangs on one contact; used to compare duplicates."""
+
+    deals: int = 0
+    notes: int = 0
+    meetings: int = 0
+    tasks: int = 0
+    last_activity_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +42,21 @@ class Deal:
     stage: str | None
     pipeline: str | None
     stage_entered_at: datetime | None  # timezone-aware (UTC); None if the CRM doesn't say
+    owner_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Activity:
+    """A meeting or task linked to a deal."""
+
+    at: datetime | None  # meeting start or task due date
+    is_open: bool  # False once completed, cancelled, ...
+
+
+@dataclass(frozen=True, slots=True)
+class Company:
+    id: str
+    name: str | None
     owner_id: str | None
 
 

@@ -27,8 +27,9 @@ def contact(id_, first, last, email, company="Kestrel Analytics", stage="lead", 
 
 
 def deal(id_, name, stage, days_ago):
-    return Deal(id_, name, Decimal(1000), stage, "Sales Pipeline",
-                NOW - timedelta(days=days_ago), "1")
+    return Deal(
+        id_, name, Decimal(1000), stage, "Sales Pipeline", NOW - timedelta(days=days_ago), "1"
+    )
 
 
 CONTACTS = [
@@ -71,8 +72,15 @@ def test_csv_has_bom_header_and_columns(result, tmp_path):
     assert raw.startswith(b"\xef\xbb\xbf")  # UTF-8 BOM for Excel
     header = raw[3:].split(b"\r\n", 1)[0].decode()
     assert header.split(",") == COLUMNS
-    assert COLUMNS[:7] == ["check", "severity", "record_type", "record_id", "name",
-                           "details", "hubspot_url"]
+    assert COLUMNS[:7] == [
+        "check",
+        "severity",
+        "record_type",
+        "record_id",
+        "name",
+        "details",
+        "hubspot_url",
+    ]
     assert all(set(r) == set(COLUMNS) for r in rows)
 
 
@@ -89,8 +97,9 @@ def test_row_count_equals_issues_with_duplicate_groups_expanded(result, tmp_path
     rows = read_csv(path)[1]
 
     dup_issues = [i for i in result.issues if i.check == "possible_duplicates"]
-    expected = (result.total - len(dup_issues)
-                + sum(1 + len(i.details["related_ids"]) for i in dup_issues))
+    expected = (
+        result.total - len(dup_issues) + sum(1 + len(i.details["related_ids"]) for i in dup_issues)
+    )
     assert written == len(rows) == expected
     for check, count in result.counts.items():
         if check != "possible_duplicates":
@@ -98,8 +107,7 @@ def test_row_count_equals_issues_with_duplicate_groups_expanded(result, tmp_path
 
 
 def test_duplicate_groups_one_row_per_contact_with_shared_group_id(result):
-    rows = [r for r in build_rows(result, PORTAL, CONTACTS)
-            if r["check"] == "possible_duplicates"]
+    rows = [r for r in build_rows(result, PORTAL, CONTACTS) if r["check"] == "possible_duplicates"]
     groups = {}
     for r in rows:
         groups.setdefault(r["group_id"], []).append(r)
@@ -157,20 +165,33 @@ def test_zero_issues_gives_header_only(tmp_path):
 # ---- formula injection ----------------------------------------------------------
 
 
-@pytest.mark.parametrize(("value", "expected"), [
-    ("=HYPERLINK(\"http://evil\")", "'=HYPERLINK(\"http://evil\")"),
-    ("+1+1", "'+1+1"), ("-2+3", "'-2+3"), ("@SUM(A1)", "'@SUM(A1)"),
-    ("\tcmd", "'\tcmd"), ("Emma", "Emma"), ("", ""), (None, ""), ("a=b", "a=b"),
-])
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        ('=HYPERLINK("http://evil")', '\'=HYPERLINK("http://evil")'),
+        ("+1+1", "'+1+1"),
+        ("-2+3", "'-2+3"),
+        ("@SUM(A1)", "'@SUM(A1)"),
+        ("\tcmd", "'\tcmd"),
+        ("Emma", "Emma"),
+        ("", ""),
+        (None, ""),
+        ("a=b", "a=b"),
+    ],
+)
 def test_safe_cell(value, expected):
     assert safe_cell(value) == expected
 
 
 def test_formula_names_are_escaped_in_file(tmp_path):
     evil = run_all_checks(
-        [contact("1", "=cmd|' /C calc'!A0", "", "x@y.com", owner=None),
-         contact("2", "@SUM(1)", "+x", "z@y.com", owner=None)],
-        [deal("d1", "-10+20", "Contract Sent", 40)], stale_days=30, now=NOW,
+        [
+            contact("1", "=cmd|' /C calc'!A0", "", "x@y.com", owner=None),
+            contact("2", "@SUM(1)", "+x", "z@y.com", owner=None),
+        ],
+        [deal("d1", "-10+20", "Contract Sent", 40)],
+        stale_days=30,
+        now=NOW,
     )
     path = tmp_path / "audit.csv"
     write_issues_csv(evil, path)
@@ -211,7 +232,8 @@ def csv_file(tmp_path):
 @respx.mock
 def test_send_document_is_multipart_with_file_and_caption(notifier, csv_file):
     route = respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(
-        return_value=httpx.Response(200, json={"ok": True}))
+        return_value=httpx.Response(200, json={"ok": True})
+    )
 
     notifier.send_document(csv_file, "📎 Full list of issues as CSV: 1 row.")
 
@@ -227,10 +249,12 @@ def test_send_document_is_multipart_with_file_and_caption(notifier, csv_file):
 @respx.mock
 def test_send_document_retries_429_with_same_file(csv_file):
     pauses = []
-    route = respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(side_effect=[
-        httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 4}}),
-        httpx.Response(200, json={"ok": True}),
-    ])
+    route = respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(
+        side_effect=[
+            httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 4}}),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
     TelegramNotifier(TOKEN, CHAT, sleep=pauses.append).send_document(csv_file, "x")
     assert pauses == [4.0]
     assert route.call_count == 2
@@ -239,8 +263,11 @@ def test_send_document_retries_429_with_same_file(csv_file):
 
 @respx.mock
 def test_send_document_errors_hide_token(notifier, csv_file):
-    respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(return_value=httpx.Response(
-        401, json={"ok": False, "description": f"Unauthorized for {TOKEN}"}))
+    respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(
+        return_value=httpx.Response(
+            401, json={"ok": False, "description": f"Unauthorized for {TOKEN}"}
+        )
+    )
     with pytest.raises(TelegramError) as exc_info:
         notifier.send_document(csv_file, "x")
     assert TOKEN not in str(exc_info.value)
@@ -250,7 +277,8 @@ def test_send_document_errors_hide_token(notifier, csv_file):
 @respx.mock
 def test_send_document_timeout_hides_token(notifier, csv_file):
     respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(
-        side_effect=httpx.ReadTimeout(f"timeout {API_URL}/bot{TOKEN}/sendDocument"))
+        side_effect=httpx.ReadTimeout(f"timeout {API_URL}/bot{TOKEN}/sendDocument")
+    )
     with pytest.raises(TelegramError, match="timeout") as exc_info:
         notifier.send_document(csv_file, "x")
     assert TOKEN not in str(exc_info.value)
@@ -268,10 +296,27 @@ def test_send_document_validates_before_sending(notifier, tmp_path, csv_file):
 
 class FakeHubSpot:
     def __init__(self, _token): ...
-    def __enter__(self): return self
+    def __enter__(self):
+        return self
+
     def __exit__(self, *a): ...
-    def get_contacts(self): return CONTACTS
-    def get_deals(self): return DEALS
+    def get_contacts(self):
+        return CONTACTS
+
+    def get_deals(self):
+        return DEALS
+
+    def get_contact_histories(self, contacts):
+        return {}
+
+    def get_companies(self):
+        return []
+
+    def get_deactivated_owners(self):
+        return []
+
+    def get_deal_activities(self, deal_ids):
+        return {}
 
 
 @pytest.fixture
@@ -301,9 +346,11 @@ def test_cli_sends_report_then_csv_from_temp_dir(fake_crm, monkeypatch, tmp_path
     monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT)
     monkeypatch.setenv("HUBSPOT_PORTAL_ID", PORTAL)
     message = respx.post(f"{API_URL}/bot{TOKEN}/sendMessage").mock(
-        return_value=httpx.Response(200, json={"ok": True}))
+        return_value=httpx.Response(200, json={"ok": True})
+    )
     document = respx.post(f"{API_URL}/bot{TOKEN}/sendDocument").mock(
-        return_value=httpx.Response(200, json={"ok": True}))
+        return_value=httpx.Response(200, json={"ok": True})
+    )
 
     assert cli.main(["run", "--lang", "en"]) == 0
 
@@ -321,7 +368,8 @@ def test_cli_no_csv_sends_only_the_report(fake_crm, monkeypatch):
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", TOKEN)
     monkeypatch.setenv("TELEGRAM_CHAT_ID", CHAT)
     message = respx.post(f"{API_URL}/bot{TOKEN}/sendMessage").mock(
-        return_value=httpx.Response(200, json={"ok": True}))
+        return_value=httpx.Response(200, json={"ok": True})
+    )
     document = respx.post(f"{API_URL}/bot{TOKEN}/sendDocument")
 
     assert cli.main(["run", "--no-csv"]) == 0

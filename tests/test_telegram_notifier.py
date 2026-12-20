@@ -33,8 +33,11 @@ def test_send_message_posts_html_to_chat(notifier):
 
 @respx.mock
 def test_401_gives_clear_error_without_token(notifier):
-    respx.post(URL).mock(return_value=httpx.Response(
-        401, json={"ok": False, "error_code": 401, "description": f"Unauthorized {TOKEN}"}))
+    respx.post(URL).mock(
+        return_value=httpx.Response(
+            401, json={"ok": False, "error_code": 401, "description": f"Unauthorized {TOKEN}"}
+        )
+    )
 
     with pytest.raises(TelegramError) as exc_info:
         notifier.send_message("hi")
@@ -48,8 +51,11 @@ def test_401_gives_clear_error_without_token(notifier):
 
 @respx.mock
 def test_chat_not_found_hint(notifier):
-    respx.post(URL).mock(return_value=httpx.Response(
-        400, json={"ok": False, "description": "Bad Request: chat not found"}))
+    respx.post(URL).mock(
+        return_value=httpx.Response(
+            400, json={"ok": False, "description": "Bad Request: chat not found"}
+        )
+    )
     with pytest.raises(TelegramError, match="TELEGRAM_CHAT_ID"):
         notifier.send_message("hi")
 
@@ -65,10 +71,12 @@ def test_timeout_error_without_token(notifier):
 @respx.mock
 def test_429_is_retried():
     pauses = []
-    route = respx.post(URL).mock(side_effect=[
-        httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 3}}),
-        httpx.Response(200, json={"ok": True}),
-    ])
+    route = respx.post(URL).mock(
+        side_effect=[
+            httpx.Response(429, json={"ok": False, "parameters": {"retry_after": 3}}),
+            httpx.Response(200, json={"ok": True}),
+        ]
+    )
     TelegramNotifier(TOKEN, CHAT, sleep=pauses.append).send_message("hi")
     assert pauses == [3.0]
     assert route.call_count == 2
@@ -91,10 +99,27 @@ def test_missing_settings_raise_config_error(monkeypatch):
 def test_cli_dry_run_prints_and_sends_nothing(monkeypatch, capsys):
     class FakeHubSpot:
         def __init__(self, _token): ...
-        def __enter__(self): return self
+        def __enter__(self):
+            return self
+
         def __exit__(self, *a): ...
-        def get_contacts(self): return []
-        def get_deals(self): return []
+        def get_contacts(self):
+            return []
+
+        def get_deals(self):
+            return []
+
+        def get_contact_histories(self, contacts):
+            return {}
+
+        def get_companies(self):
+            return []
+
+        def get_deactivated_owners(self):
+            return []
+
+        def get_deal_activities(self, deal_ids):
+            return {}
 
     telegram = respx.post(url__startswith=API_URL)
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")

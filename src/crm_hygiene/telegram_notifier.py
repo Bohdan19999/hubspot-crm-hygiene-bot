@@ -58,28 +58,34 @@ class TelegramNotifier:
         if not text.strip():
             raise ValueError("Message is empty")
         if len(text) > TELEGRAM_LIMIT:
-            raise ValueError(f"Message is {len(text)} characters; Telegram allows "
-                             f"{TELEGRAM_LIMIT}")
-        self._post("sendMessage", json={
-            "chat_id": self._chat_id,
-            "text": text,
-            "parse_mode": "HTML",
-            "link_preview_options": {"is_disabled": True},
-        })
+            raise ValueError(f"Message is {len(text)} characters; Telegram allows {TELEGRAM_LIMIT}")
+        self._post(
+            "sendMessage",
+            json={
+                "chat_id": self._chat_id,
+                "text": text,
+                "parse_mode": "HTML",
+                "link_preview_options": {"is_disabled": True},
+            },
+        )
 
-    def send_document(self, path: str | Path, caption: str = "",
-                      filename: str | None = None) -> None:
+    def send_document(
+        self, path: str | Path, caption: str = "", filename: str | None = None
+    ) -> None:
         """Upload a file (multipart/form-data) with an optional plain-text caption."""
         path = Path(path)
         if not path.is_file():
             raise ValueError(f"File not found: {path}")
         if len(caption) > CAPTION_LIMIT:
-            raise ValueError(f"Caption is {len(caption)} characters; Telegram allows "
-                             f"{CAPTION_LIMIT}")
+            raise ValueError(
+                f"Caption is {len(caption)} characters; Telegram allows {CAPTION_LIMIT}"
+            )
         content = path.read_bytes()  # read once, so every retry re-sends the same bytes
         if len(content) > DOCUMENT_LIMIT_BYTES:
-            raise ValueError(f"File is {len(content)} bytes; Telegram bots can upload "
-                             f"at most {DOCUMENT_LIMIT_BYTES}")
+            raise ValueError(
+                f"File is {len(content)} bytes; Telegram bots can upload "
+                f"at most {DOCUMENT_LIMIT_BYTES}"
+            )
         data = {"chat_id": self._chat_id}
         if caption:
             data["caption"] = caption
@@ -99,8 +105,9 @@ class TelegramNotifier:
                     f"Telegram did not answer within {self._timeout:g}s (timeout)"
                 ) from None
             except httpx.HTTPError as exc:
-                raise TelegramError(f"Network error calling Telegram: "
-                                    f"{type(exc).__name__}") from None
+                raise TelegramError(
+                    f"Network error calling Telegram: {type(exc).__name__}"
+                ) from None
 
             data = _json(resp)
             if resp.status_code == 200 and data.get("ok"):
@@ -119,7 +126,7 @@ class TelegramNotifier:
             401: "TELEGRAM_BOT_TOKEN is wrong or revoked: check it in .env.",
             404: "TELEGRAM_BOT_TOKEN looks malformed: check it in .env.",
             403: "The bot can't write to this chat: start a chat with the bot or add it "
-                 "to the group/channel.",
+            "to the group/channel.",
             413: "The file is too large for Telegram.",
         }
         hint = hints.get(status, "")

@@ -38,8 +38,9 @@ def load_report_lang() -> str:
     load_dotenv()
     lang = os.getenv("REPORT_LANG", "").strip().lower() or DEFAULT_LANG
     if lang not in SUPPORTED_LANGS:
-        raise ConfigError(f"REPORT_LANG={lang!r} is not supported: use "
-                          f"{' or '.join(SUPPORTED_LANGS)}.")
+        raise ConfigError(
+            f"REPORT_LANG={lang!r} is not supported: use {' or '.join(SUPPORTED_LANGS)}."
+        )
     return lang
 
 
@@ -48,8 +49,9 @@ def load_telegram_settings() -> tuple[str, str]:
     load_dotenv()
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
-    missing = [n for n, v in (("TELEGRAM_BOT_TOKEN", token), ("TELEGRAM_CHAT_ID", chat_id))
-               if not v]
+    missing = [
+        n for n, v in (("TELEGRAM_BOT_TOKEN", token), ("TELEGRAM_CHAT_ID", chat_id)) if not v
+    ]
     if missing:
         raise ConfigError(f"{' and '.join(missing)} not set: add to .env (see .env.example).")
     return token, chat_id

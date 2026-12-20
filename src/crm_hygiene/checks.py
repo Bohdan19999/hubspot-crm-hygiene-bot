@@ -9,13 +9,13 @@ Messages never contain email addresses, so they are safe to print or send as is.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from crm_hygiene.models import Contact, Deal
+from crm_hygiene.models import Activity, Company, Contact, ContactHistory, Deal, Owner
 
 DEFAULT_STALE_DAYS = 30
 CLOSED_STAGES = frozenset({"closed won", "closed lost"})
@@ -36,6 +36,7 @@ class Issue:
     # Structured extras for reports, so they never have to parse `message`.
     record_name: str = ""
     details: dict[str, Any] = field(default_factory=dict)
+    record_type: str = "contact"  # contact | company | deal
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,7 @@ class CheckResult:
     stale_days: int
     deals_without_stage_date: int = 0
     by_severity: dict[str, int] = field(default_factory=dict)
+    companies_checked: int = 0
 
     @property
     def total(self) -> int:
@@ -92,31 +94,94 @@ def _missing_field(
 
 
 def contacts_without_owner(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_without_owner", Severity.MEDIUM,
-                          lambda c: c.owner_id, "owner")
+    return _missing_field(
+        contacts, "contacts_without_owner", Severity.MEDIUM, lambda c: c.owner_id, "owner"
+    )
+
+
+def deactivated_owner(
+    contacts: Iterable[Contact],
+    companies: Iterable[Company],
+    deals: Iterable[Deal],
+    owners: Iterable[Owner],
+) -> list[Issue]:
+    """Records assigned to someone in `owners`, the list of deactivated owners.
+
+    They look owned but nobody works on them. Closed deals are included.
+    """
+    # An owner without a name is called by their email: show the ID instead.
+    names = {o.id: f"id {o.id}" if "@" in o.name else o.name for o in owners}
+    records = [
+        *(("deal", d.id, (d.name or "").strip(), d.owner_id) for d in deals),
+        *(("company", c.id, (c.name or "").strip(), c.owner_id) for c in companies),
+        *(("contact", c.id, _name(c), c.owner_id) for c in contacts),
+    ]
+    return [
+        Issue(
+            "deactivated_owner",
+            Severity.MEDIUM,
+            id_,
+            f"{type_.capitalize()} '{name or id_}' belongs to deactivated owner {names[owner_id]}",
+            record_name=name,
+            details={"owner": names[owner_id]},
+            record_type=type_,
+        )
+        for type_, id_, name, owner_id in records
+        if owner_id in names
+    ]
 
 
 def contacts_missing_company(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_company", Severity.LOW,
-                          lambda c: c.company, "company")
+    return _missing_field(
+        contacts, "contacts_missing_company", Severity.LOW, lambda c: c.company, "company"
+    )
 
 
 def contacts_missing_lifecycle_stage(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_lifecycle_stage", Severity.MEDIUM,
-                          lambda c: c.lifecycle_stage, "lifecycle stage")
+    return _missing_field(
+        contacts,
+        "contacts_missing_lifecycle_stage",
+        Severity.MEDIUM,
+        lambda c: c.lifecycle_stage,
+        "lifecycle stage",
+    )
 
 
 def contacts_missing_email(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_email", Severity.HIGH,
-                          lambda c: c.email, "email")
+    return _missing_field(
+        contacts, "contacts_missing_email", Severity.HIGH, lambda c: c.email, "email"
+    )
 
 
-def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
+def _history_rank(h: ContactHistory) -> tuple[int, int, datetime]:
+    never = datetime.min.replace(tzinfo=UTC)
+    return (h.deals, h.notes + h.meetings + h.tasks, h.last_activity_at or never)
+
+
+def _main_record(histories: Mapping[str, ContactHistory]) -> str | None:
+    """ID of the record with the most history, or None when there is no clear winner.
+
+    Deals count first, then notes + meetings + tasks, then the latest activity.
+    """
+    ranked = sorted(histories, key=lambda i: _history_rank(histories[i]), reverse=True)
+    best, second = ranked[0], ranked[1]
+    if _history_rank(histories[best]) == _history_rank(histories[second]):
+        return None
+    return best
+
+
+def possible_duplicates(
+    contacts: Sequence[Contact],
+    histories: Mapping[str, ContactHistory] | None = None,
+) -> list[Issue]:
     """One issue per group of contacts that look like the same person.
 
     Two contacts match when their normalized email is equal, or when first name,
     last name and company are all present and equal after normalization. Matches
     chain: if A~B by email and B~C by name, A, B and C form one group.
+
+    With `histories` (by contact ID), each issue also says what history every member
+    has and which one looks like the main record.
     """
     parent = list(range(len(contacts)))
 
@@ -156,29 +221,55 @@ def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
         first, *others = (contacts[i] for i in members)
         why = " and ".join(sorted(group_reasons[root]))
         others_txt = ", ".join(o.id for o in others)
-        issues.append(Issue(
-            "possible_duplicates", Severity.HIGH, first.id,
-            f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
-            f"[{others_txt}]: {why}",
-            record_name=_name(first),
-            details={
-                "related_ids": [o.id for o in others],
-                "reasons": sorted("email" if r == "same email" else "name_company"
-                                  for r in group_reasons[root]),
-            },
-        ))
+        details: dict[str, Any] = {
+            "related_ids": [o.id for o in others],
+            "reasons": sorted(
+                "email" if r == "same email" else "name_company" for r in group_reasons[root]
+            ),
+        }
+        if histories is not None:
+            group = {c.id: histories.get(c.id, ContactHistory()) for c in (first, *others)}
+            details |= {"histories": group, "main_id": _main_record(group)}
+        issues.append(
+            Issue(
+                "possible_duplicates",
+                Severity.HIGH,
+                first.id,
+                f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
+                f"[{others_txt}]: {why}",
+                record_name=_name(first),
+                details=details,
+            )
+        )
     return issues
+
+
+def next_action_at(activities: Iterable[Activity], now: datetime) -> datetime | None:
+    """When the nearest open meeting or task in the future is, or None."""
+    return min((a.at for a in activities if a.is_open and a.at and a.at > now), default=None)
+
+
+def _deal_priority(has_owner: bool, has_next_action: bool) -> int:
+    """1 = no owner and no next action, 2 = no next action, 3 = a next action is planned."""
+    if has_next_action:
+        return 3
+    return 2 if has_owner else 1
 
 
 def stale_deals(
     deals: Iterable[Deal],
     stale_days: int = DEFAULT_STALE_DAYS,
     now: datetime | None = None,
+    activities: Mapping[str, Sequence[Activity]] | None = None,
+    deactivated_owner_ids: Collection[str] = (),
 ) -> list[Issue]:
     """Open deals whose current stage was entered more than `stale_days` days ago.
 
     Deals in Closed Won / Closed Lost are skipped, and so are deals with no stage
     entry date (they can't be judged; run_all_checks reports how many there were).
+
+    With `activities` (by deal ID), each issue also gets its next action and a priority,
+    and the most urgent deals come first. A deactivated owner counts as no owner.
     """
     if stale_days < 0:
         raise ValueError("stale_days must be >= 0")
@@ -192,23 +283,41 @@ def stale_deals(
         if age > limit:
             days = age.days
             name = (d.name or "").strip()
-            issues.append(Issue(
-                "stale_deals", Severity.HIGH, d.id,
-                f"Deal '{name or d.id}' has been in stage "
-                f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
-                f"(limit {stale_days})",
-                record_name=name,
-                details={"stage": d.stage, "days": days},
-            ))
+            details: dict[str, Any] = {"stage": d.stage, "days": days}
+            if activities is not None:
+                has_owner = not _blank(d.owner_id) and d.owner_id not in deactivated_owner_ids
+                next_at = next_action_at(activities.get(d.id, ()), now)
+                details |= {
+                    "has_owner": has_owner,
+                    "next_action_at": next_at,
+                    "priority": _deal_priority(has_owner, next_at is not None),
+                }
+            issues.append(
+                Issue(
+                    "stale_deals",
+                    Severity.HIGH,
+                    d.id,
+                    f"Deal '{name or d.id}' has been in stage "
+                    f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
+                    f"(limit {stale_days})",
+                    record_name=name,
+                    details=details,
+                    record_type="deal",
+                )
+            )
+    if activities is not None:
+        issues.sort(key=lambda i: (i.details["priority"], -i.details["days"]))
     return issues
 
 
+# Report and CSV order: duplicates always come first.
 CHECK_NAMES = (
+    "possible_duplicates",
     "contacts_without_owner",
+    "deactivated_owner",
     "contacts_missing_company",
     "contacts_missing_lifecycle_stage",
     "contacts_missing_email",
-    "possible_duplicates",
     "stale_deals",
 )
 
@@ -218,14 +327,20 @@ def run_all_checks(
     deals: Sequence[Deal],
     stale_days: int = DEFAULT_STALE_DAYS,
     now: datetime | None = None,
+    *,
+    histories: Mapping[str, ContactHistory] | None = None,
+    companies: Sequence[Company] = (),
+    deactivated_owners: Sequence[Owner] = (),
+    activities: Mapping[str, Sequence[Activity]] | None = None,
 ) -> CheckResult:
     issues = [
+        *possible_duplicates(contacts, histories),
         *contacts_without_owner(contacts),
+        *deactivated_owner(contacts, companies, deals, deactivated_owners),
         *contacts_missing_company(contacts),
         *contacts_missing_lifecycle_stage(contacts),
         *contacts_missing_email(contacts),
-        *possible_duplicates(contacts),
-        *stale_deals(deals, stale_days, now),
+        *stale_deals(deals, stale_days, now, activities, {o.id for o in deactivated_owners}),
     ]
     counts = dict.fromkeys(CHECK_NAMES, 0)
     by_severity = dict.fromkeys((s.value for s in Severity), 0)
@@ -243,4 +358,5 @@ def run_all_checks(
         stale_days=stale_days,
         deals_without_stage_date=no_date,
         by_severity=by_severity,
+        companies_checked=len(companies),
     )

@@ -23,18 +23,33 @@ def client():
 
 
 def _contact(id_, email):
-    return {"id": id_, "properties": {"firstname": "Test", "lastname": id_, "email": email,
-                                      "company": " ", "lifecyclestage": "lead",
-                                      "hubspot_owner_id": None}}
+    return {
+        "id": id_,
+        "properties": {
+            "firstname": "Test",
+            "lastname": id_,
+            "email": email,
+            "company": " ",
+            "lifecyclestage": "lead",
+            "hubspot_owner_id": None,
+        },
+    }
 
 
 @respx.mock
 def test_get_contacts_follows_pagination(client):
-    route = respx.get(f"{BASE_URL}/crm/v3/objects/contacts").mock(side_effect=[
-        httpx.Response(200, json={"results": [_contact("1", "a@x.com"), _contact("2", "b@x.com")],
-                                  "paging": {"next": {"after": "2"}}}),
-        httpx.Response(200, json={"results": [_contact("3", None)]}),
-    ])
+    route = respx.get(f"{BASE_URL}/crm/v3/objects/contacts").mock(
+        side_effect=[
+            httpx.Response(
+                200,
+                json={
+                    "results": [_contact("1", "a@x.com"), _contact("2", "b@x.com")],
+                    "paging": {"next": {"after": "2"}},
+                },
+            ),
+            httpx.Response(200, json={"results": [_contact("3", None)]}),
+        ]
+    )
 
     contacts = client.get_contacts()
 
@@ -43,8 +58,15 @@ def test_get_contacts_follows_pagination(client):
     first, second = (call.request.url.params for call in route.calls)
     assert first["limit"] == "100" and "after" not in first
     assert second["after"] == "2"
-    assert contacts[0] == Contact(id="1", first_name="Test", last_name="1", email="a@x.com",
-                                  company=None, lifecycle_stage="lead", owner_id=None)
+    assert contacts[0] == Contact(
+        id="1",
+        first_name="Test",
+        last_name="1",
+        email="a@x.com",
+        company=None,
+        lifecycle_stage="lead",
+        owner_id=None,
+    )
     assert contacts[2].email is None
     assert all(call.request.method == "GET" for call in route.calls)
 
@@ -77,11 +99,19 @@ def test_403_raises_permission_error(client):
 @respx.mock
 def test_429_is_retried_after_pause():
     pauses = []
-    respx.get(f"{BASE_URL}/crm/v3/owners").mock(side_effect=[
-        httpx.Response(429, headers={"Retry-After": "2"}),
-        httpx.Response(200, json={"results": [{"id": "7", "firstName": "Ann",
-                                               "lastName": "Lee", "email": "ann@x.com"}]}),
-    ])
+    respx.get(f"{BASE_URL}/crm/v3/owners").mock(
+        side_effect=[
+            httpx.Response(429, headers={"Retry-After": "2"}),
+            httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {"id": "7", "firstName": "Ann", "lastName": "Lee", "email": "ann@x.com"}
+                    ]
+                },
+            ),
+        ]
+    )
     with HubSpotClient(TOKEN, sleep=pauses.append) as c:
         owners = c.get_owners()
 
@@ -91,16 +121,39 @@ def test_429_is_retried_after_pause():
 
 @respx.mock
 def test_get_deals_maps_stage_labels_and_entry_date(client):
-    respx.get(f"{BASE_URL}/crm/v3/pipelines/deals").mock(return_value=httpx.Response(200, json={
-        "results": [{"id": "default", "label": "Sales Pipeline",
-                     "stages": [{"id": "qualifiedtobuy", "label": "Qualified To Buy"}]}]
-    }))
+    respx.get(f"{BASE_URL}/crm/v3/pipelines/deals").mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "id": "default",
+                        "label": "Sales Pipeline",
+                        "stages": [{"id": "qualifiedtobuy", "label": "Qualified To Buy"}],
+                    }
+                ]
+            },
+        )
+    )
     deals_route = respx.get(f"{BASE_URL}/crm/v3/objects/deals").mock(
-        return_value=httpx.Response(200, json={"results": [{"id": "9", "properties": {
-            "dealname": "Pilot", "amount": "1500.50", "dealstage": "qualifiedtobuy",
-            "pipeline": "default", "hubspot_owner_id": "7",
-            "hs_v2_date_entered_qualifiedtobuy": "2026-11-01T09:30:00.000Z",
-        }}]})
+        return_value=httpx.Response(
+            200,
+            json={
+                "results": [
+                    {
+                        "id": "9",
+                        "properties": {
+                            "dealname": "Pilot",
+                            "amount": "1500.50",
+                            "dealstage": "qualifiedtobuy",
+                            "pipeline": "default",
+                            "hubspot_owner_id": "7",
+                            "hs_v2_date_entered_qualifiedtobuy": "2026-11-01T09:30:00.000Z",
+                        },
+                    }
+                ]
+            },
+        )
     )
 
     [deal] = client.get_deals()

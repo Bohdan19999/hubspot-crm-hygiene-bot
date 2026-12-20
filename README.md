@@ -12,13 +12,14 @@ CRM data decays quietly. Duplicate contacts, records with no owner, missing key 
 
 A small Python CLI that runs every Monday on GitHub Actions (or by hand) and:
 
-1. Reads contacts, deals and deal pipelines from HubSpot through a Private App token.
-2. Runs six hygiene checks:
-   - **Possible duplicates:** the same email after normalization (trimmed, case-insensitive), or the same first name + last name + company.
+1. Reads contacts, companies, deals, deal pipelines and owners from HubSpot through a Private App token.
+2. Runs seven hygiene checks:
+   - **Possible duplicates:** the same email after normalization (trimmed, case-insensitive), or the same first name + last name + company. Always first in the report. Each record in a group is shown with its history (number of deals, notes, meetings and tasks, date of last activity), and the one with the most history is marked as the suggested main record.
    - **Contacts without an owner.**
+   - **Deactivated owners:** contacts, companies and deals assigned to someone whose HubSpot user has been deactivated. They look owned, but nobody works on them.
    - **Contacts without email, company or lifecycle stage** (three separate checks).
-   - **Stale deals:** open deals (not Closed Won / Closed Lost) in the same stage for more than N days (default 30).
-3. Sends a short report in English (or Ukrainian) to a Telegram chat: counts by severity, up to three examples per check and what to do next.
+   - **Stale deals:** open deals (not Closed Won / Closed Lost) in the same stage for more than N days (default 30). The most urgent come first: deals with no active owner and no next action, then deals with no next action, then the rest. A next action is a future meeting or an open task due in the future, linked to the deal.
+3. Sends a short report in English (or Ukrainian) to a Telegram chat: counts by severity, up to three examples per check and what to do next. A report longer than Telegram allows is split into several messages.
 
 **It never creates, edits or deletes anything in the CRM.**
 
@@ -36,37 +37,47 @@ Example English report (Telegram renders `<b>` as bold and `<i>` as italics):
 
 ```
 🧹 <b>CRM audit · 17.12.2026</b>
-Checked 74 contacts and 25 deals
-Issues found: <b>25</b> (🔴 3 · 🟠 12 · 🟡 10)
+Checked 6 contacts, 2 companies and 4 deals
+Issues found: <b>10</b> (🔴 5 · 🟠 4 · 🟡 1)
 
-🔴 <b>Contacts without email: 3</b>
-• Natalia Rudenko (id 954276348094)
-• Oleh Savchuk (id 954318103768)
-• Noah Kravets (id 954351815880)
+🔴 <b>Possible duplicate contacts: 1</b>
+• Emma Halvorsen (id 101): matches id 102 (same name and company)
+   ◦ id 102: deals: 2 · notes: 5 · meetings: 3 · tasks: 1 · last activity: 12.12.2026 ⭐ suggested main record
+   ◦ id 101: deals: 0 · notes: 1 · meetings: 0 · tasks: 0 · last activity: 10.07.2026
 
-🟠 <b>Contacts without owner: 12</b>
-• Maria Johnson (Sample Contact) (id 935434325204)
-• Brian Halligan (Sample Contact) (id 935474417879)
-• Dmytro Kravets (id 954294548685)
-…and 9 more
+🔴 <b>Contacts without email: 1</b>
+• Natalia Testova (id 103)
 
-🟡 <b>Contacts without company: 10</b>
-• Viktoriia Tkachuk (id 954289224923)
-• Serhii Melnyk (id 954294548686)
-• Yurii Ashdown (id 954296347878)
-…and 7 more
+🔴 <b>Deals with no movement for over 30 days: 3</b>
+• Oakline Retail – Renewal (id 301): “Contract Sent”, 64 days, no active owner, no next action
+• Nordwave Systems – Pilot (id 302): “Qualified To Buy”, 41 days, no next action
+• Kestrel Analytics – Expansion (id 303): “Presentation Scheduled”, 52 days, next action 23.12.2026
 
-✅ No issues: possible duplicate contacts, deals with no movement for over 30 days, contacts without lifecycle stage.
+🟠 <b>Contacts without owner: 1</b>
+• Taras Prykladenko (id 104)
+
+🟠 <b>Records with a deactivated owner: 3</b>
+• Oakline Retail – Renewal (id 301): deal, owner Former Teammate
+• Oakline Retail (id 201): company, owner Former Teammate
+• Oleh Zrazkovyi (id 106): contact, owner Former Teammate
+
+🟡 <b>Contacts without company: 1</b>
+• Iryna Vyhadana (id 105)
+
+✅ No issues: contacts without lifecycle stage.
 
 💡 <b>What to do:</b>
-1. Find an email for contacts without one, or they can't be reached.
-2. Assign an owner to unowned contacts so someone follows up.
-3. Add a company to contacts without one.
+1. Review possible duplicates and merge the ones that are the same person.
+2. Find an email for contacts without one, or they can't be reached.
+3. Go through stalled deals with their owners: update the stage, plan a next step or close the deal.
+4. Assign an owner to unowned contacts so someone follows up.
+5. Reassign records of deactivated owners to active teammates: nobody is working on them now.
+6. Add a company to contacts without one.
 
 <i>The bot only reads the CRM and never changes anything in it.</i>
 ```
 
-All names in the example are fictional test data.
+All names in the example are made up.
 
 ## Full list of issues as CSV
 
@@ -75,11 +86,23 @@ The Telegram message shows at most three examples per check. The full list goes 
 | Column | Content |
 |---|---|
 | `check`, `severity` | which check found it and how serious it is |
-| `record_type`, `record_id` | `contact` or `deal`, and its HubSpot ID |
-| `name` | contact or deal name |
-| `details` | what is wrong, in the report language, e.g. `no owner`, `stage 'Qualified To Buy' for 45 days (limit 30)` |
+| `record_type`, `record_id` | `contact`, `company` or `deal`, and its HubSpot ID |
+| `name` | contact, company or deal name |
+| `details` | what is wrong, in the report language (for duplicates, also the history of that record), e.g. `no owner`, `stage 'Qualified To Buy' for 45 days (limit 30)` |
 | `hubspot_url` | link to the record in HubSpot (empty without `HUBSPOT_PORTAL_ID`) |
 | `group_id` | the same value (`dup-1`, `dup-2`, …) for every contact in one duplicate group |
+| `has_next_action` | stale deals: `yes` or `no` |
+| `next_action_date` | stale deals: date of the nearest future meeting or open task, as `YYYY-MM-DD` (UTC) |
+| `priority` | `1` is the most urgent, see below; empty for checks without a priority |
+
+**Priority** is `1` for every duplicate. For stale deals it is:
+
+| `priority` | Stale deal |
+|---|---|
+| `1` | no owner (or a deactivated one) and no next action |
+| `2` | has an owner, but no next action |
+| `3` | a next action is planned |
+
 
 - **One row per issue,** except duplicates: each contact in a duplicate group gets its own row.
 - **No email addresses or other contact details,** only IDs, names and the problem.
@@ -94,8 +117,8 @@ The Telegram message shows at most three examples per check. The full list goes 
 
 **Security**
 
-- **Read-only token.** The HubSpot Private App only gets read scopes: `crm.objects.contacts.read`, `crm.objects.deals.read`, `crm.objects.owners.read`. Even a bug in the code could not change CRM data.
-- **Read-only code.** The HubSpot client only sends `GET` requests; there is no create, update or delete code path.
+- **Read-only token.** The HubSpot Private App only gets read scopes: `crm.objects.contacts.read`, `crm.objects.companies.read`, `crm.objects.deals.read`, `crm.objects.owners.read`. Even a bug in the code could not change CRM data.
+- **Read-only code.** The HubSpot client sends `GET` requests, plus `POST` to HubSpot's `…/batch/read` endpoints, which only read (the record IDs travel in the request body). It refuses to `POST` anywhere else, and there is no create, update or delete code path.
 - **Secrets stay out of the repo.** Locally they live in `.env` (git-ignored); in CI they come from GitHub Actions Secrets. The git history has been scanned for tokens and `.env` files.
 - **Tokens never reach logs or errors.** The HubSpot token is sent only in the `Authorization` header. The Telegram bot token is part of the API URL, so `httpx` request logging is capped at `WARNING`, error messages are built from the API's description only, and the token is scrubbed from them.
 - **Least-privilege CI.** Workflows run with `permissions: contents: read` and do not keep the checkout credentials.
@@ -105,6 +128,9 @@ The Telegram message shows at most three examples per check. The full list goes 
 
 - **Names do go to Telegram.** Send the report to a private chat or a closed group, not a public channel.
 - **HubSpot merges contacts with the same email on import,** so exact-email duplicates rarely exist in HubSpot. The duplicate check mostly catches contacts added by hand or through integrations, and same-name-and-company matches.
+- **The suggested main record is a hint, not a decision.** Deals count first, then notes, meetings and tasks together, then the latest activity. Records with equal history get no mark.
+- **Only meetings and tasks linked to the deal itself count as its next action.** One that is linked only to the contact is not seen. Overdue tasks and tasks without a due date don't count either.
+- **The deactivated-owner check includes closed deals.** Reassigning a closed deal changes who it is credited to in HubSpot reports, so decide case by case.
 - **HubSpot fills in lifecycle stage automatically** (usually *Lead*), so the empty-lifecycle check will usually report 0 in HubSpot.
 - **Stage entry dates start when a deal enters its stage** (or when it was imported). Freshly imported deals are never stale. Deals without a stage date are skipped and counted in the report.
 - **GitHub may delay scheduled runs** at busy times, and disables scheduled workflows in a public repo after 60 days without repository activity.
@@ -115,8 +141,10 @@ The Telegram message shows at most three examples per check. The full list goes 
 ### 1. Create a HubSpot Private App
 
 1. In HubSpot, open **Settings → Integrations → Private Apps** (in newer portals: **Development → Legacy apps**) and create an app.
-2. On the **Scopes** tab, select only `crm.objects.contacts.read`, `crm.objects.deals.read` and `crm.objects.owners.read`.
+2. On the **Scopes** tab, select only `crm.objects.contacts.read`, `crm.objects.companies.read`, `crm.objects.deals.read` and `crm.objects.owners.read`.
 3. Create the app and copy its access token.
+
+If you set the app up before the deactivated-owner check existed, add `crm.objects.companies.read` to it; without that scope the run stops with a clear 403 error.
 
 ### 2. Create a Telegram bot and find the chat ID
 
@@ -160,8 +188,9 @@ python -m crm_hygiene run --stale-days 30               # send the report to Tel
 
 ## Key decisions
 
-- **Read-only by design:** read scopes only and `GET` requests only, so the bot cannot change CRM data.
-- **CRM-agnostic core:** checks run on internal `Contact` and `Deal` models. HubSpot is one connector in `connectors/`, so another CRM can be added without changing the checks or the report.
+- **Read-only by design:** read scopes only, and only `GET` and `batch/read` requests, so the bot cannot change CRM data.
+- **Few API calls:** history is fetched only for contacts in a duplicate group, and meetings and tasks only for stale deals. Both use batch endpoints (up to 1,000 records per associations call, 100 per objects call). On a rate limit (`429`) the client waits as long as HubSpot asks and retries.
+- **CRM-agnostic core:** checks run on internal `Contact`, `Company` and `Deal` models. HubSpot is one connector in `connectors/`, so another CRM can be added without changing the checks or the report.
 - **Checks are pure functions:** each takes a list of models and returns issues. No I/O, so they are easy to unit-test.
 - **Stage age from "date entered stage", not "last modified":** `hs_lastmodifieddate` changes on any edit, so a deal that was touched but never moved would look fresh.
 - **Config only through environment variables:** `.env` locally, repository secrets in CI.
@@ -184,9 +213,10 @@ src/crm_hygiene/
   __main__.py            # python -m crm_hygiene
   cli.py                 # "run" command: fetch, check, report, send
   config.py              # settings from the environment / .env
-  models.py              # Contact, Deal, Owner: CRM-agnostic dataclasses
-  checks.py              # six pure hygiene checks and run_all_checks
-  report.py              # Telegram report layout, at most 4000 characters
+  models.py              # Contact, Company, Deal, Owner, …: CRM-agnostic dataclasses
+  audit.py               # fetches the data the checks need and runs them
+  checks.py              # seven pure hygiene checks and run_all_checks
+  report.py              # Telegram report layout, split into messages of at most 4000 characters
   i18n.py                # report texts and plural rules: uk and en
   csv_export.py          # full list of issues as CSV (no emails, formula-safe)
   telegram_notifier.py   # Telegram Bot API sendMessage and sendDocument

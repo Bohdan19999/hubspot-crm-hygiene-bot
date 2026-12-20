@@ -9,7 +9,7 @@ from crm_hygiene.checks import run_all_checks
 from crm_hygiene.config import ConfigError, load_report_lang
 from crm_hygiene.i18n import PLURAL_RULES, SUPPORTED_LANGS, TEXTS, Translator, plural_en
 from crm_hygiene.models import Contact, Deal
-from crm_hygiene.report import MAX_LENGTH, build_report, truncation_note
+from crm_hygiene.report import MAX_LENGTH, build_report, split_message
 
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 TODAY = date(2026, 12, 14)
@@ -21,8 +21,9 @@ def contact(id_, first, last, email, company="Kestrel Analytics", stage="lead", 
 
 
 def deal(id_, name, stage, days_ago):
-    return Deal(id_, name, Decimal(1000), stage, "Sales Pipeline",
-                NOW - timedelta(days=days_ago), "1")
+    return Deal(
+        id_, name, Decimal(1000), stage, "Sales Pipeline", NOW - timedelta(days=days_ago), "1"
+    )
 
 
 @pytest.fixture
@@ -43,9 +44,12 @@ def result():
 
 @pytest.fixture
 def clean_result():
-    return run_all_checks([contact("1", "Emma", "Halvorsen", "emma@kestrelanalytics.com")],
-                          [deal("d1", "Fresh deal", "Contract Sent", 3)],
-                          stale_days=30, now=NOW)
+    return run_all_checks(
+        [contact("1", "Emma", "Halvorsen", "emma@kestrelanalytics.com")],
+        [deal("d1", "Fresh deal", "Contract Sent", 3)],
+        stale_days=30,
+        now=NOW,
+    )
 
 
 EXPECTED = {
@@ -60,7 +64,7 @@ EXPECTED = {
         "• Kestrel Analytics – Pilot project (id d1): «Qualified To Buy», 45 днів",
         "🟠 <b>Контакти без власника: 1</b>",
         "🟡 <b>Контакти без компанії: 1</b>",
-        "✅ Без проблем: контакти без стадії життєвого циклу.",
+        "✅ Без проблем: записи з деактивованим власником, контакти без стадії життєвого циклу.",
         "💡 <b>Що робити:</b>",
         "<i>Бот лише читає CRM і нічого в ній не змінює.</i>",
     ],
@@ -75,7 +79,7 @@ EXPECTED = {
         "• Kestrel Analytics – Pilot project (id d1): “Qualified To Buy”, 45 days",
         "🟠 <b>Contacts without owner: 1</b>",
         "🟡 <b>Contacts without company: 1</b>",
-        "✅ No issues: contacts without lifecycle stage.",
+        "✅ No issues: records with a deactivated owner, contacts without lifecycle stage.",
         "💡 <b>What to do:</b>",
         "<i>The bot only reads the CRM and never changes anything in it.</i>",
     ],
@@ -112,7 +116,8 @@ def test_report_escapes_html(lang):
     evil = run_all_checks(
         [contact("<1>", "<b>Evil</b>", "&Co", "x@y.com", owner=None)],
         [deal("d<9>", "<script>x</script>", "Stage <A>", 60)],
-        stale_days=30, now=NOW,
+        stale_days=30,
+        now=NOW,
     )
     text = build_report(evil, 30, today=TODAY, lang=lang)
     assert "&lt;b&gt;Evil&lt;/b&gt; &amp;Co (id &lt;1&gt;)" in text
@@ -122,12 +127,21 @@ def test_report_escapes_html(lang):
     _assert_well_formed(text)
 
 
-@pytest.mark.parametrize(("lang", "green", "checked"), [
-    ("uk", "✅ <b>Проблем не знайдено.</b> CRM в порядку, так тримати!",
-     "Перевірено 1 контакт і 1 угоду"),
-    ("en", "✅ <b>No issues found.</b> The CRM is in good shape, keep it up!",
-     "Checked 1 contact and 1 deal"),
-])
+@pytest.mark.parametrize(
+    ("lang", "green", "checked"),
+    [
+        (
+            "uk",
+            "✅ <b>Проблем не знайдено.</b> CRM в порядку, так тримати!",
+            "Перевірено 1 контакт і 1 угоду",
+        ),
+        (
+            "en",
+            "✅ <b>No issues found.</b> The CRM is in good shape, keep it up!",
+            "Checked 1 contact and 1 deal",
+        ),
+    ],
+)
 def test_zero_issues_gives_short_green_report(clean_result, lang, green, checked):
     text = build_report(clean_result, 30, today=TODAY, lang=lang)
     lines = text.splitlines()
@@ -144,30 +158,44 @@ def test_full_report_is_well_formed(result, lang):
 
 
 @pytest.mark.parametrize("lang", SUPPORTED_LANGS)
-def test_long_report_is_truncated_with_note_in_same_language(lang):
+def test_long_report_is_split_without_losing_lines(lang):
     many = run_all_checks(
-        [contact(str(i), "N" * 900, str(i), None, company=None, stage=None, owner=None)
-         for i in range(5)],
-        [], stale_days=30, now=NOW,
+        [
+            contact(str(i), "&" * 900, str(i), None, company=None, stage=None, owner=None)
+            for i in range(5)
+        ],
+        [],
+        stale_days=30,
+        now=NOW,
     )
     text = build_report(many, 30, today=TODAY, lang=lang)
-    assert len(text) <= MAX_LENGTH
-    assert text.endswith(truncation_note(lang))
-    _assert_well_formed(text)
+    parts = split_message(text)
+
+    assert len(text) > MAX_LENGTH and len(parts) > 1
+    for part in parts:
+        _assert_well_formed(part)
+    lines = [line for part in parts for line in part.splitlines() if line]
+    assert lines == [line for line in text.splitlines() if line]
 
 
 # ---- English specifics ----------------------------------------------------------
 
 
-@pytest.mark.parametrize(("n", "word"), [(0, "contacts"), (1, "contact"), (2, "contacts"),
-                                         (11, "contacts"), (21, "contacts")])
+@pytest.mark.parametrize(
+    ("n", "word"),
+    [(0, "contacts"), (1, "contact"), (2, "contacts"), (11, "contacts"), (21, "contacts")],
+)
 def test_plural_en(n, word):
     assert plural_en(n, "contact", "contacts") == word
 
 
 def test_english_singular_forms():
-    one = run_all_checks([contact("1", "Taras", "Moroz", "t@x.com", owner=None)],
-                         [deal("d1", "Old deal", "Contract Sent", 2)], stale_days=1, now=NOW)
+    one = run_all_checks(
+        [contact("1", "Taras", "Moroz", "t@x.com", owner=None)],
+        [deal("d1", "Old deal", "Contract Sent", 2)],
+        stale_days=1,
+        now=NOW,
+    )
     text = build_report(one, 1, today=TODAY, lang="en")
     assert "Checked 1 contact and 1 deal" in text
     assert "🔴 <b>Deals with no movement for over 1 day: 1</b>" in text
@@ -206,8 +234,9 @@ def test_unknown_language_is_rejected():
         Translator("de")
 
 
-@pytest.mark.parametrize(("env", "expected"), [(None, "en"), ("", "en"), ("en", "en"),
-                                               (" UK ", "uk"), ("uk", "uk")])
+@pytest.mark.parametrize(
+    ("env", "expected"), [(None, "en"), ("", "en"), ("en", "en"), (" UK ", "uk"), ("uk", "uk")]
+)
 def test_load_report_lang(monkeypatch, env, expected):
     monkeypatch.setattr("crm_hygiene.config.load_dotenv", lambda: None)
     if env is None:
@@ -226,10 +255,27 @@ def test_load_report_lang_rejects_unknown(monkeypatch):
 
 class _FakeHubSpot:
     def __init__(self, _token): ...
-    def __enter__(self): return self
+    def __enter__(self):
+        return self
+
     def __exit__(self, *a): ...
-    def get_contacts(self): return [contact("1", "Taras", "Moroz", "t@x.com", owner=None)]
-    def get_deals(self): return []
+    def get_contacts(self):
+        return [contact("1", "Taras", "Moroz", "t@x.com", owner=None)]
+
+    def get_deals(self):
+        return []
+
+    def get_contact_histories(self, contacts):
+        return {}
+
+    def get_companies(self):
+        return []
+
+    def get_deactivated_owners(self):
+        return []
+
+    def get_deal_activities(self, deal_ids):
+        return {}
 
 
 def test_cli_lang_flag_overrides_env(monkeypatch, capsys):

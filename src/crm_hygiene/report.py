@@ -15,12 +15,15 @@ from crm_hygiene.i18n import DEFAULT_LANG, Translator
 
 MAX_LENGTH = 4000  # Telegram's hard limit is 4096; keep a margin
 EXAMPLES_PER_CHECK = 3
+MAX_GROUP_MEMBERS = 5  # records listed per duplicate group; the CSV has them all
+MAX_TEXT = 100  # longest name or stage shown in the report
 
 SEVERITY_EMOJI = {Severity.HIGH: "🔴", Severity.MEDIUM: "🟠", Severity.LOW: "🟡"}
 SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
 
 CHECK_SEVERITY = {
     "contacts_without_owner": Severity.MEDIUM,
+    "deactivated_owner": Severity.MEDIUM,
     "contacts_missing_company": Severity.LOW,
     "contacts_missing_lifecycle_stage": Severity.MEDIUM,
     "contacts_missing_email": Severity.HIGH,
@@ -29,8 +32,12 @@ CHECK_SEVERITY = {
 }
 
 
-def truncation_note(lang: str = DEFAULT_LANG) -> str:
-    return f"✂️ <i>{Translator(lang)['truncated']}</i>"
+def _text(value: str) -> str:
+    """One-line, length-limited, HTML-escaped CRM text."""
+    value = " ".join(value.split())
+    if len(value) > MAX_TEXT:
+        value = value[: MAX_TEXT - 1] + "…"
+    return escape(value)
 
 
 def _check_title(t: Translator, check: str, stale_days: int) -> str:
@@ -39,10 +46,13 @@ def _check_title(t: Translator, check: str, stale_days: int) -> str:
 
 
 def _example(t: Translator, issue: Issue) -> str:
-    name = escape(issue.record_name) if issue.record_name else t["unnamed"]
+    name = _text(issue.record_name) if issue.record_name else t["unnamed"]
     line = f"• {name} (id {escape(issue.record_id)})"
     if issue.check == "possible_duplicates":
-        related = ", ".join(escape(i) for i in issue.details.get("related_ids", []))
+        related_ids = issue.details.get("related_ids", [])
+        related = ", ".join(escape(i) for i in related_ids[:MAX_GROUP_MEMBERS])
+        if len(related_ids) > MAX_GROUP_MEMBERS:
+            related += " " + t["and_more"].format(n=len(related_ids) - MAX_GROUP_MEMBERS)
         why = t["duplicate_reasons"]
         reasons = t["reasons_joiner"].join(
             why[r] for r in issue.details.get("reasons", []) if r in why
@@ -50,11 +60,42 @@ def _example(t: Translator, issue: Issue) -> str:
         line += ": " + t["duplicate_of"].format(ids=related)
         if reasons:
             line += f" ({reasons})"
+        line += _group_history(t, issue)
+    elif issue.check == "deactivated_owner":
+        line += ": " + t["deactivated_owner"].format(
+            type=t["record_types"][issue.record_type], owner=_text(issue.details["owner"])
+        )
     elif issue.check == "stale_deals":
         days = int(issue.details.get("days", 0))
-        stage = escape(str(issue.details.get("stage") or t["unknown_stage"]))
+        stage = _text(str(issue.details.get("stage") or t["unknown_stage"]))
         line += f": {t['stage_quote'].format(stage=stage)}, {t.count(days, 'days')}"
+        line += _deal_urgency(t, issue)
     return line
+
+
+def _deal_urgency(t: Translator, issue: Issue) -> str:
+    """', no active owner, no next action' or ', next action 21.12.2026'."""
+    if "priority" not in issue.details:
+        return ""
+    next_at = issue.details["next_action_at"]
+    notes = [] if issue.details["has_owner"] else [t["no_active_owner"]]
+    notes.append(
+        t["next_action"].format(date=f"{next_at:%d.%m.%Y}") if next_at else t["no_next_action"]
+    )
+    return ", " + ", ".join(notes)
+
+
+def _group_history(t: Translator, issue: Issue) -> str:
+    """One extra line per duplicate record: what history it has; the main record first."""
+    main_id = issue.details.get("main_id")
+    histories = sorted(issue.details.get("histories", {}).items(), key=lambda x: x[0] != main_id)
+    text = ""
+    for record_id, history in histories[:MAX_GROUP_MEMBERS]:
+        mark = f" ⭐ {t['main_record']}" if record_id == main_id else ""
+        text += f"\n   ◦ id {escape(record_id)}: {t.history(history)}{mark}"
+    if len(histories) > MAX_GROUP_MEMBERS:
+        text += "\n   " + t["and_more"].format(n=len(histories) - MAX_GROUP_MEMBERS)
+    return text
 
 
 def mask_email(email: str | None) -> str:
@@ -73,13 +114,16 @@ def build_report(
     today: date | None = None,
     lang: str = DEFAULT_LANG,
 ) -> str:
-    """Build the Telegram report text (HTML, at most MAX_LENGTH characters)."""
+    """Build the Telegram report text (HTML). Send it through split_message."""
     t = Translator(lang)
     today = today or date.today()
     header = [
         f"🧹 <b>{t['title'].format(date=f'{today:%d.%m.%Y}')}</b>",
-        t["checked"].format(contacts=t.count(result.contacts_checked, "contacts"),
-                            deals=t.count(result.deals_checked, "deals")),
+        t["checked_with_companies" if result.companies_checked else "checked"].format(
+            companies=t.count(result.companies_checked, "companies"),
+            contacts=t.count(result.contacts_checked, "contacts"),
+            deals=t.count(result.deals_checked, "deals"),
+        ),
     ]
     no_date_note = []
     if result.deals_without_stage_date:
@@ -87,19 +131,26 @@ def build_report(
         no_date_note = ["ℹ️ " + t["no_stage_date"].format(count=t.count(n, "open_deals"), n=n)]
 
     if result.total == 0:
-        lines = [*header, "", f"✅ <b>{t['no_issues']}</b> {t['no_issues_tail']}",
-                 *([""] + no_date_note if no_date_note else [])]
-        return _fit(lines, lang)
+        lines = [
+            *header,
+            "",
+            f"✅ <b>{t['no_issues']}</b> {t['no_issues_tail']}",
+            *([""] + no_date_note if no_date_note else []),
+        ]
+        return "\n".join(lines)
 
     sev = result.by_severity
     lines = [
         *header,
-        (f"{t['issues_found']}: <b>{result.total}</b> "
-         f"(🔴 {sev.get('high', 0)} · 🟠 {sev.get('medium', 0)} · 🟡 {sev.get('low', 0)})"),
+        (
+            f"{t['issues_found']}: <b>{result.total}</b> "
+            f"(🔴 {sev.get('high', 0)} · 🟠 {sev.get('medium', 0)} · 🟡 {sev.get('low', 0)})"
+        ),
     ]
 
-    checks = sorted(result.counts, key=lambda c: SEVERITY_ORDER[CHECK_SEVERITY.get(
-        c, Severity.LOW)])
+    checks = sorted(
+        result.counts, key=lambda c: SEVERITY_ORDER[CHECK_SEVERITY.get(c, Severity.LOW)]
+    )
     for check in (c for c in checks if result.counts[c]):
         count = result.counts[check]
         emoji = SEVERITY_EMOJI[CHECK_SEVERITY.get(check, Severity.LOW)]
@@ -122,25 +173,31 @@ def build_report(
     lines += ["", f"💡 <b>{t['what_to_do']}</b>"]
     lines += [f"{n}. {text}" for n, text in enumerate(todo, 1)]
     lines += ["", f"<i>{t['read_only']}</i>"]
-    return _fit(lines, lang)
+    return "\n".join(lines)
 
 
-def _fit(lines: list[str], lang: str = DEFAULT_LANG, limit: int = MAX_LENGTH) -> str:
-    """Join lines; if too long, drop whole lines from the end and add a note.
+def split_message(text: str, limit: int = MAX_LENGTH) -> list[str]:
+    """Split a report into messages of at most `limit` characters.
 
-    Cutting at line boundaries keeps every HTML tag closed (each line is balanced).
+    Splits between sections (blank lines) where possible, otherwise between lines. A line
+    is never cut, so every HTML tag stays closed; build_report keeps single lines short.
     """
-    text = "\n".join(lines)
-    if len(text) <= limit:
-        return text
-    note = truncation_note(lang)
-    kept: list[str] = []
-    budget = limit - len(note) - 2  # "\n\n" before the note
-    for line in lines:
-        candidate = "\n".join([*kept, line])
-        if len(candidate) > budget:
-            break
-        kept.append(line)
-    if not kept:  # a single enormous first line: hard cut, tags would break, so strip
-        return note
-    return "\n".join(kept).rstrip() + "\n\n" + note
+    parts: list[str] = []
+    current = ""
+    for section in text.split("\n\n"):
+        candidate = f"{current}\n\n{section}" if current else section
+        if len(candidate) <= limit:
+            current = candidate
+            continue
+        if current:
+            parts.append(current)
+            current = ""
+        for line in section.split("\n"):
+            candidate = f"{current}\n{line}" if current else line
+            if current and len(candidate) > limit:
+                parts.append(current)
+                candidate = line
+            current = candidate
+    if current:
+        parts.append(current)
+    return parts
