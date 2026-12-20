@@ -78,8 +78,10 @@ def build_report(
     today = today or date.today()
     header = [
         f"🧹 <b>{t['title'].format(date=f'{today:%d.%m.%Y}')}</b>",
-        t["checked"].format(contacts=t.count(result.contacts_checked, "contacts"),
-                            deals=t.count(result.deals_checked, "deals")),
+        t["checked"].format(
+            contacts=t.count(result.contacts_checked, "contacts"),
+            deals=t.count(result.deals_checked, "deals"),
+        ),
     ]
     no_date_note = []
     if result.deals_without_stage_date:
@@ -87,19 +89,26 @@ def build_report(
         no_date_note = ["ℹ️ " + t["no_stage_date"].format(count=t.count(n, "open_deals"), n=n)]
 
     if result.total == 0:
-        lines = [*header, "", f"✅ <b>{t['no_issues']}</b> {t['no_issues_tail']}",
-                 *([""] + no_date_note if no_date_note else [])]
+        lines = [
+            *header,
+            "",
+            f"✅ <b>{t['no_issues']}</b> {t['no_issues_tail']}",
+            *([""] + no_date_note if no_date_note else []),
+        ]
         return _fit(lines, lang)
 
     sev = result.by_severity
     lines = [
         *header,
-        (f"{t['issues_found']}: <b>{result.total}</b> "
-         f"(🔴 {sev.get('high', 0)} · 🟠 {sev.get('medium', 0)} · 🟡 {sev.get('low', 0)})"),
+        (
+            f"{t['issues_found']}: <b>{result.total}</b> "
+            f"(🔴 {sev.get('high', 0)} · 🟠 {sev.get('medium', 0)} · 🟡 {sev.get('low', 0)})"
+        ),
     ]
 
-    checks = sorted(result.counts, key=lambda c: SEVERITY_ORDER[CHECK_SEVERITY.get(
-        c, Severity.LOW)])
+    checks = sorted(
+        result.counts, key=lambda c: SEVERITY_ORDER[CHECK_SEVERITY.get(c, Severity.LOW)]
+    )
     for check in (c for c in checks if result.counts[c]):
         count = result.counts[check]
         emoji = SEVERITY_EMOJI[CHECK_SEVERITY.get(check, Severity.LOW)]

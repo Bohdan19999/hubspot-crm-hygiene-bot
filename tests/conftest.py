@@ -1,7 +1,13 @@
 import pytest
 
-SETTINGS = ("HUBSPOT_TOKEN", "HUBSPOT_PORTAL_ID", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID",
-            "REPORT_LANG", "STALE_DEAL_DAYS")
+SETTINGS = (
+    "HUBSPOT_TOKEN",
+    "HUBSPOT_PORTAL_ID",
+    "TELEGRAM_BOT_TOKEN",
+    "TELEGRAM_CHAT_ID",
+    "REPORT_LANG",
+    "STALE_DEAL_DAYS",
+)
 
 
 @pytest.fixture(autouse=True)

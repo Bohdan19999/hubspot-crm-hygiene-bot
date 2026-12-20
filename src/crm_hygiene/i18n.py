@@ -57,24 +57,26 @@ TEXTS: dict[str, dict[str, Any]] = {
         "what_to_do": "Що робити:",
         "recommendations": {
             "possible_duplicates": "Перегляньте можливі дублікати й об'єднайте ті, що "
-                                   "справді є однією людиною.",
+            "справді є однією людиною.",
             "contacts_missing_email": "Знайдіть email для контактів без нього, інакше з ними "
-                                      "неможливо зв'язатися.",
+            "неможливо зв'язатися.",
             "stale_deals": "Пройдіться з власниками по угодах без руху: оновіть стадію, "
-                           "заплануйте наступний крок або закрийте угоду.",
+            "заплануйте наступний крок або закрийте угоду.",
             "contacts_without_owner": "Призначте власника контактам без нього, щоб ними "
-                                      "хтось займався.",
+            "хтось займався.",
             "contacts_missing_lifecycle_stage": "Заповніть стадію життєвого циклу, щоб "
-                                                "контакти потрапляли у правильні звіти.",
+            "контакти потрапляли у правильні звіти.",
             "contacts_missing_company": "Додайте компанію контактам без неї.",
         },
         "read_only": "Бот лише читає CRM і нічого в ній не змінює.",
         "truncated": "Звіт скорочено через ліміт Telegram. Повний текст: "
-                     "python -m crm_hygiene run --dry-run",
+        "python -m crm_hygiene run --dry-run",
         "unnamed": "Без імені",
         "duplicate_of": "збіг з id {ids}",
-        "duplicate_reasons": {"email": "той самий email",
-                              "name_company": "те саме ім'я й компанія"},
+        "duplicate_reasons": {
+            "email": "той самий email",
+            "name_company": "те саме ім'я й компанія",
+        },
         "reasons_joiner": " і ",
         "stage_quote": "«{stage}»",
         "unknown_stage": "невідома стадія",
@@ -99,8 +101,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "issues_found": "Issues found",
         "no_issues": "No issues found.",
         "no_issues_tail": "The CRM is in good shape, keep it up!",
-        "no_stage_date": "Open deals without a stage entry date, not checked for "
-                         "staleness: {n}.",
+        "no_stage_date": "Open deals without a stage entry date, not checked for staleness: {n}.",
         "check_titles": {
             "contacts_without_owner": "Contacts without owner",
             "contacts_missing_company": "Contacts without company",
@@ -114,20 +115,19 @@ TEXTS: dict[str, dict[str, Any]] = {
         "what_to_do": "What to do:",
         "recommendations": {
             "possible_duplicates": "Review possible duplicates and merge the ones that are "
-                                   "the same person.",
+            "the same person.",
             "contacts_missing_email": "Find an email for contacts without one, or they "
-                                      "can't be reached.",
+            "can't be reached.",
             "stale_deals": "Go through stalled deals with their owners: update the stage, "
-                           "plan a next step or close the deal.",
-            "contacts_without_owner": "Assign an owner to unowned contacts so someone "
-                                      "follows up.",
+            "plan a next step or close the deal.",
+            "contacts_without_owner": "Assign an owner to unowned contacts so someone follows up.",
             "contacts_missing_lifecycle_stage": "Set a lifecycle stage so contacts show up "
-                                                "in the right reports.",
+            "in the right reports.",
             "contacts_missing_company": "Add a company to contacts without one.",
         },
         "read_only": "The bot only reads the CRM and never changes anything in it.",
         "truncated": "Report shortened to fit Telegram's limit. Full text: "
-                     "python -m crm_hygiene run --lang en --dry-run",
+        "python -m crm_hygiene run --lang en --dry-run",
         "unnamed": "No name",
         "duplicate_of": "matches id {ids}",
         "duplicate_reasons": {"email": "same email", "name_company": "same name and company"},
@@ -153,8 +153,9 @@ class Translator:
 
     def __init__(self, lang: str = DEFAULT_LANG) -> None:
         if lang not in SUPPORTED_LANGS:
-            raise ValueError(f"Unsupported report language {lang!r}; "
-                             f"use one of: {', '.join(SUPPORTED_LANGS)}")
+            raise ValueError(
+                f"Unsupported report language {lang!r}; use one of: {', '.join(SUPPORTED_LANGS)}"
+            )
         self.lang = lang
         self._texts = TEXTS[lang]
         self._plural = PLURAL_RULES[lang]

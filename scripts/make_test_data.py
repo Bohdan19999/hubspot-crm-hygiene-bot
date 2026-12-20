@@ -33,35 +33,103 @@ N_NO_EMAIL = 3
 N_DEALS = 25
 
 FIRST_NAMES = [
-    "Olena", "Andrii", "Iryna", "Taras", "Oksana", "Dmytro", "Kateryna", "Yurii",
-    "Natalia", "Serhii", "Mariia", "Oleh", "Sofiia", "Maksym", "Daryna", "Ivan",
-    "Anna", "Petro", "Viktoriia", "Roman", "Emma", "Liam", "Mia", "Noah",
+    "Olena",
+    "Andrii",
+    "Iryna",
+    "Taras",
+    "Oksana",
+    "Dmytro",
+    "Kateryna",
+    "Yurii",
+    "Natalia",
+    "Serhii",
+    "Mariia",
+    "Oleh",
+    "Sofiia",
+    "Maksym",
+    "Daryna",
+    "Ivan",
+    "Anna",
+    "Petro",
+    "Viktoriia",
+    "Roman",
+    "Emma",
+    "Liam",
+    "Mia",
+    "Noah",
 ]
 LAST_NAMES = [
-    "Kovalenko", "Bondar", "Tkachuk", "Moroz", "Lysenko", "Hrytsenko", "Savchuk",
-    "Melnyk", "Kravets", "Pavlenko", "Rudenko", "Shevchuk", "Zinchenko", "Marchenko",
-    "Fenwick", "Calloway", "Ashdown", "Brightwater", "Thornbury", "Halvorsen",
+    "Kovalenko",
+    "Bondar",
+    "Tkachuk",
+    "Moroz",
+    "Lysenko",
+    "Hrytsenko",
+    "Savchuk",
+    "Melnyk",
+    "Kravets",
+    "Pavlenko",
+    "Rudenko",
+    "Shevchuk",
+    "Zinchenko",
+    "Marchenko",
+    "Fenwick",
+    "Calloway",
+    "Ashdown",
+    "Brightwater",
+    "Thornbury",
+    "Halvorsen",
 ]
 COMPANIES = [
-    "Brightfield Labs", "Nordwave Systems", "Quillmark Studio", "Ferrostone Logistics",
-    "Bluehollow Foods", "Kestrel Analytics", "Oakline Retail", "Sunmere Health",
-    "Pinegate Software", "Redcliff Media", "Lumora Energy", "Granitepeak Finance",
+    "Brightfield Labs",
+    "Nordwave Systems",
+    "Quillmark Studio",
+    "Ferrostone Logistics",
+    "Bluehollow Foods",
+    "Kestrel Analytics",
+    "Oakline Retail",
+    "Sunmere Health",
+    "Pinegate Software",
+    "Redcliff Media",
+    "Lumora Energy",
+    "Granitepeak Finance",
 ]
 LIFECYCLE_STAGES = [
-    "Subscriber", "Lead", "Marketing Qualified Lead", "Sales Qualified Lead",
-    "Opportunity", "Customer",
+    "Subscriber",
+    "Lead",
+    "Marketing Qualified Lead",
+    "Sales Qualified Lead",
+    "Opportunity",
+    "Customer",
 ]
 # Labels of HubSpot's default sales pipeline.
 EARLY_STAGES = ["Appointment Scheduled", "Qualified To Buy"]
 LATER_STAGES = [
-    "Presentation Scheduled", "Decision Maker Bought-In", "Contract Sent",
-    "Closed Won", "Closed Lost",
+    "Presentation Scheduled",
+    "Decision Maker Bought-In",
+    "Contract Sent",
+    "Closed Won",
+    "Closed Lost",
 ]
-DEAL_PRODUCTS = ["CRM rollout", "Annual licence", "Onboarding package", "Data migration",
-                 "Support plan", "Pilot project", "Upsell seats", "Renewal"]
+DEAL_PRODUCTS = [
+    "CRM rollout",
+    "Annual licence",
+    "Onboarding package",
+    "Data migration",
+    "Support plan",
+    "Pilot project",
+    "Upsell seats",
+    "Renewal",
+]
 
-CONTACT_FIELDS = ["First Name", "Last Name", "Email", "Company Name",
-                  "Lifecycle Stage", "Contact owner"]
+CONTACT_FIELDS = [
+    "First Name",
+    "Last Name",
+    "Email",
+    "Company Name",
+    "Lifecycle Stage",
+    "Contact owner",
+]
 PIPELINE = "Sales Pipeline"
 DEAL_FIELDS = ["Deal Name", "Pipeline", "Amount", "Deal Stage", "Close Date"]
 
@@ -91,22 +159,28 @@ def make_contacts(rng: random.Random, owner_email: str) -> list[dict[str, str]]:
             continue
         used.add((first, last))
         company = rng.choice(COMPANIES)
-        contacts.append({
-            "First Name": first,
-            "Last Name": last,
-            "Email": f"{first.lower()}.{last.lower()}@{_slug(company)}",
-            "Company Name": company,
-            "Lifecycle Stage": rng.choice(LIFECYCLE_STAGES),
-            "Contact owner": owner_email,
-        })
+        contacts.append(
+            {
+                "First Name": first,
+                "Last Name": last,
+                "Email": f"{first.lower()}.{last.lower()}@{_slug(company)}",
+                "Company Name": company,
+                "Lifecycle Stage": rng.choice(LIFECYCLE_STAGES),
+                "Contact owner": owner_email,
+            }
+        )
 
     # Disjoint groups of indices, so each problem is counted exactly once.
     idx = list(range(len(contacts)))
     rng.shuffle(idx)
     groups: dict[str, list[int]] = {}
-    for name, size in [("dup", N_DUPLICATE_PAIRS), ("no_owner", N_NO_OWNER),
-                       ("no_company", N_NO_COMPANY), ("no_lifecycle", N_NO_LIFECYCLE),
-                       ("no_email", N_NO_EMAIL)]:
+    for name, size in [
+        ("dup", N_DUPLICATE_PAIRS),
+        ("no_owner", N_NO_OWNER),
+        ("no_company", N_NO_COMPANY),
+        ("no_lifecycle", N_NO_LIFECYCLE),
+        ("no_email", N_NO_EMAIL),
+    ]:
         groups[name], idx = idx[:size], idx[size:]
 
     for i in groups["no_owner"]:
@@ -133,13 +207,15 @@ def make_deals(rng: random.Random, today: date) -> list[dict[str, str]]:
     for n in range(N_DEALS):
         stage = rng.choice(EARLY_STAGES) if n < 12 else rng.choice(LATER_STAGES)
         company = rng.choice(COMPANIES)
-        deals.append({
-            "Deal Name": f"{company} – {rng.choice(DEAL_PRODUCTS)}",
-            "Pipeline": PIPELINE,
-            "Amount": str(rng.randrange(500, 50_000, 250)),
-            "Deal Stage": stage,
-            "Close Date": (today + timedelta(days=rng.randint(-30, 120))).isoformat(),
-        })
+        deals.append(
+            {
+                "Deal Name": f"{company} – {rng.choice(DEAL_PRODUCTS)}",
+                "Pipeline": PIPELINE,
+                "Amount": str(rng.randrange(500, 50_000, 250)),
+                "Deal Stage": stage,
+                "Close Date": (today + timedelta(days=rng.randint(-30, 120))).isoformat(),
+            }
+        )
     rng.shuffle(deals)
     return deals
 
@@ -167,9 +243,12 @@ def _summary(contacts: list[dict[str, str]], deals: list[dict[str, str]]) -> Non
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     load_dotenv(DATA_DIR.parent / ".env")
-    parser.add_argument("--owner-email", default=os.getenv("OWNER_EMAIL", "").strip(),
-                        help="Contact owner for non-ownerless rows (default: OWNER_EMAIL "
-                             "from .env); must be a user of your HubSpot portal.")
+    parser.add_argument(
+        "--owner-email",
+        default=os.getenv("OWNER_EMAIL", "").strip(),
+        help="Contact owner for non-ownerless rows (default: OWNER_EMAIL "
+        "from .env); must be a user of your HubSpot portal.",
+    )
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
     if not args.owner_email:

@@ -19,8 +19,16 @@ from crm_hygiene.checks import CheckResult, Issue
 from crm_hygiene.i18n import DEFAULT_LANG, Translator
 from crm_hygiene.models import Contact
 
-COLUMNS = ["check", "severity", "record_type", "record_id", "name", "details",
-           "hubspot_url", "group_id"]
+COLUMNS = [
+    "check",
+    "severity",
+    "record_type",
+    "record_id",
+    "name",
+    "details",
+    "hubspot_url",
+    "group_id",
+]
 DEAL_CHECKS = frozenset({"stale_deals"})
 # HubSpot object type IDs: 0-1 = contacts, 0-3 = deals.
 OBJECT_TYPE_IDS = {"contact": "0-1", "deal": "0-3"}
@@ -37,8 +45,9 @@ def safe_cell(value: object) -> str:
 def record_url(record_type: str, record_id: str, portal_id: str | None) -> str:
     if not portal_id:
         return ""
-    return (f"{HUBSPOT_APP_URL}/contacts/{portal_id}/record/"
-            f"{OBJECT_TYPE_IDS[record_type]}/{record_id}")
+    return (
+        f"{HUBSPOT_APP_URL}/contacts/{portal_id}/record/{OBJECT_TYPE_IDS[record_type]}/{record_id}"
+    )
 
 
 def _details(t: Translator, issue: Issue, stale_days: int, group_size: int = 0) -> str:
@@ -65,14 +74,15 @@ def build_rows(
     """Rows for the CSV. `contacts` is only used to name the other members of a
     duplicate group (the Issue itself carries the first member's name)."""
     t = Translator(lang)
-    names = {c.id: " ".join(x.strip() for x in (c.first_name, c.last_name) if x and x.strip())
-             for c in contacts}
+    names = {
+        c.id: " ".join(x.strip() for x in (c.first_name, c.last_name) if x and x.strip())
+        for c in contacts
+    }
     rows: list[dict[str, str]] = []
     group_no = 0
     for issue in result.issues:
         record_type = "deal" if issue.check in DEAL_CHECKS else "contact"
-        base = {"check": issue.check, "severity": str(issue.severity),
-                "record_type": record_type}
+        base = {"check": issue.check, "severity": str(issue.severity), "record_type": record_type}
         if issue.check == "possible_duplicates":
             group_no += 1
             members = [(issue.record_id, issue.record_name)] + [
@@ -80,14 +90,27 @@ def build_rows(
             ]
             details = _details(t, issue, result.stale_days, len(members))
             for rid, name in members:
-                rows.append({**base, "record_id": rid, "name": name, "details": details,
-                             "hubspot_url": record_url(record_type, rid, portal_id),
-                             "group_id": f"dup-{group_no}"})
+                rows.append(
+                    {
+                        **base,
+                        "record_id": rid,
+                        "name": name,
+                        "details": details,
+                        "hubspot_url": record_url(record_type, rid, portal_id),
+                        "group_id": f"dup-{group_no}",
+                    }
+                )
         else:
-            rows.append({**base, "record_id": issue.record_id, "name": issue.record_name,
-                         "details": _details(t, issue, result.stale_days),
-                         "hubspot_url": record_url(record_type, issue.record_id, portal_id),
-                         "group_id": ""})
+            rows.append(
+                {
+                    **base,
+                    "record_id": issue.record_id,
+                    "name": issue.record_name,
+                    "details": _details(t, issue, result.stale_days),
+                    "hubspot_url": record_url(record_type, issue.record_id, portal_id),
+                    "group_id": "",
+                }
+            )
     return rows
 
 

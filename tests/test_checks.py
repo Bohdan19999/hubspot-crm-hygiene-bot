@@ -20,26 +20,42 @@ from crm_hygiene.models import Contact, Deal
 NOW = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
 
-def contact(id_, first="Olena", last="Test", email=None, company="Brightfield Labs",
-            stage="lead", owner="1"):
-    return Contact(id=id_, first_name=first, last_name=last,
-                   email=email if email is not None else f"c{id_}@brightfieldlabs.com",
-                   company=company, lifecycle_stage=stage, owner_id=owner)
+def contact(
+    id_, first="Olena", last="Test", email=None, company="Brightfield Labs", stage="lead", owner="1"
+):
+    return Contact(
+        id=id_,
+        first_name=first,
+        last_name=last,
+        email=email if email is not None else f"c{id_}@brightfieldlabs.com",
+        company=company,
+        lifecycle_stage=stage,
+        owner_id=owner,
+    )
 
 
 def deal(id_, stage="Qualified To Buy", days_ago=5, name=None):
     entered = None if days_ago is None else NOW - timedelta(days=days_ago)
-    return Deal(id=id_, name=name or f"Deal {id_}", amount=Decimal(1000), stage=stage,
-                pipeline="Sales Pipeline", stage_entered_at=entered, owner_id="1")
+    return Deal(
+        id=id_,
+        name=name or f"Deal {id_}",
+        amount=Decimal(1000),
+        stage=stage,
+        pipeline="Sales Pipeline",
+        stage_entered_at=entered,
+        owner_id="1",
+    )
 
 
 @pytest.fixture
 def contacts():
     return [
-        contact("1", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com",
-                "Kestrel Analytics"),
-        contact("2", "Emma", "Halvorsen", "  Emma.Halvorsen@KESTRELANALYTICS.COM ",
-                "Kestrel Analytics"),
+        contact(
+            "1", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com", "Kestrel Analytics"
+        ),
+        contact(
+            "2", "Emma", "Halvorsen", "  Emma.Halvorsen@KESTRELANALYTICS.COM ", "Kestrel Analytics"
+        ),
         contact("3", "Taras", "Moroz", owner=None),
         contact("4", "Iryna", "Bondar", company="  "),
         contact("5", "Dmytro", "Savchuk", stage=None),
@@ -106,8 +122,10 @@ def test_duplicates_same_name_and_company_with_different_emails():
 
 
 def test_same_name_without_company_is_not_a_duplicate():
-    people = [contact("1", "Emma", "Halvorsen", company=None),
-              contact("2", "Emma", "Halvorsen", company=None)]
+    people = [
+        contact("1", "Emma", "Halvorsen", company=None),
+        contact("2", "Emma", "Halvorsen", company=None),
+    ]
     assert possible_duplicates(people) == []
 
 
@@ -182,10 +200,10 @@ def test_checks_do_not_modify_input(contacts, deals):
 def test_duplicate_pair_by_email_only_case_and_spaces():
     # Different name and no company on the second record, so only the email rule can match.
     pair = [
-        contact("101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com",
-                "Kestrel Analytics"),
-        contact("102", "E.", "Halvorsen", "  EMMA.Halvorsen@KestrelAnalytics.COM\t",
-                company=None),
+        contact(
+            "101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com", "Kestrel Analytics"
+        ),
+        contact("102", "E.", "Halvorsen", "  EMMA.Halvorsen@KestrelAnalytics.COM\t", company=None),
     ]
     [issue] = possible_duplicates(pair)
     assert issue.record_id == "101"
@@ -215,8 +233,9 @@ def test_stale_deals_45_days_flagged_30_and_10_not():
 
 def test_proof_cases_end_to_end_through_run_all_checks():
     contacts = [
-        contact("101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com",
-                "Kestrel Analytics"),
+        contact(
+            "101", "Emma", "Halvorsen", "emma.halvorsen@kestrelanalytics.com", "Kestrel Analytics"
+        ),
         contact("102", "E.", "Halvorsen", " Emma.Halvorsen@KESTRELANALYTICS.com ", None),
         contact("201", "Taras", "Moroz", "taras.moroz@nordwavesystems.com", "Nordwave Systems"),
         contact("202", "Taras", "Moroz", "t.moroz.private@gmail.com", "Nordwave Systems"),

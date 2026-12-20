@@ -41,16 +41,29 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     run = sub.add_parser("run", help="audit the CRM and send the report")
-    run.add_argument("--stale-days", type=_non_negative_int, default=DEFAULT_STALE_DAYS,
-                     help=f"days in one stage before a deal counts as stuck "
-                          f"(default {DEFAULT_STALE_DAYS})")
-    run.add_argument("--lang", choices=SUPPORTED_LANGS, default=None,
-                     help="report language (default: REPORT_LANG from .env, else en)")
-    run.add_argument("--no-csv", dest="csv", action="store_false",
-                     help="don't attach the full list of issues as CSV")
-    run.add_argument("--dry-run", action="store_true",
-                     help="print the report and write ./crm_audit.csv instead of "
-                          "sending anything to Telegram")
+    run.add_argument(
+        "--stale-days",
+        type=_non_negative_int,
+        default=DEFAULT_STALE_DAYS,
+        help=f"days in one stage before a deal counts as stuck (default {DEFAULT_STALE_DAYS})",
+    )
+    run.add_argument(
+        "--lang",
+        choices=SUPPORTED_LANGS,
+        default=None,
+        help="report language (default: REPORT_LANG from .env, else en)",
+    )
+    run.add_argument(
+        "--no-csv",
+        dest="csv",
+        action="store_false",
+        help="don't attach the full list of issues as CSV",
+    )
+    run.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="print the report and write ./crm_audit.csv instead of sending anything to Telegram",
+    )
     return parser
 
 
@@ -71,8 +84,10 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
             print(f"\n[dry-run] {len(report)} characters, nothing sent.", file=sys.stderr)
             if csv:
                 rows = write_issues_csv(result, DRY_RUN_CSV, portal_id, contacts, lang)
-                print(f"[dry-run] CSV with {rows} row(s) written to "
-                      f"{DRY_RUN_CSV.resolve()}", file=sys.stderr)
+                print(
+                    f"[dry-run] CSV with {rows} row(s) written to {DRY_RUN_CSV.resolve()}",
+                    file=sys.stderr,
+                )
             return 0
 
         notifier.send_message(report)
@@ -88,7 +103,8 @@ def run(stale_days: int, dry_run: bool, lang: str | None = None, csv: bool = Tru
             path = Path(tmp) / f"crm_audit_{date.today():%Y-%m-%d}.csv"
             rows = write_issues_csv(result, path, portal_id, contacts, lang)
             caption = Translator(lang)["csv_caption"].format(
-                rows=Translator(lang).count(rows, "rows"))
+                rows=Translator(lang).count(rows, "rows")
+            )
             notifier.send_document(path, caption)
         print(f"CSV sent to Telegram: {rows} row(s).")
     except (ConfigError, HubSpotError, TelegramError) as exc:

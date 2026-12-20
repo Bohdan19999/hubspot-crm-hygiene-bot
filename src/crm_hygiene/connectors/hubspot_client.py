@@ -33,7 +33,12 @@ BASE_URL = "https://api.hubapi.com"
 PAGE_SIZE = 100
 
 CONTACT_PROPERTIES = [
-    "firstname", "lastname", "email", "company", "lifecyclestage", "hubspot_owner_id",
+    "firstname",
+    "lastname",
+    "email",
+    "company",
+    "lifecyclestage",
+    "hubspot_owner_id",
 ]
 DEAL_PROPERTIES = ["dealname", "amount", "dealstage", "pipeline", "hubspot_owner_id"]
 STAGE_DATE_PREFIXES = ("hs_v2_date_entered_", "hs_date_entered_")
@@ -97,8 +102,7 @@ class HubSpotClient:
         date_props = [p + sid for sid in stages for p in STAGE_DATE_PREFIXES]
         params = {"properties": ",".join(DEAL_PROPERTIES + date_props), "archived": "false"}
         return [
-            _to_deal(r, stages, pipelines)
-            for r in self._paginate("/crm/v3/objects/deals", params)
+            _to_deal(r, stages, pipelines) for r in self._paginate("/crm/v3/objects/deals", params)
         ]
 
     # ---- internals --------------------------------------------------------------
@@ -132,8 +136,9 @@ class HubSpotClient:
                 resp = self._http.get(path, params=params)
             except httpx.HTTPError as exc:
                 # Message only: never chain the request object (it carries the header).
-                raise HubSpotError(f"Network error calling HubSpot {path}: "
-                                   f"{type(exc).__name__}") from None
+                raise HubSpotError(
+                    f"Network error calling HubSpot {path}: {type(exc).__name__}"
+                ) from None
 
             if resp.status_code == 429 and attempt < self._max_retries:
                 delay = _retry_after(resp, attempt)
@@ -156,8 +161,7 @@ class HubSpotClient:
                     f"HubSpot {path} failed with {resp.status_code}: {_api_message(resp)}"
                 )
             return resp.json()
-        raise HubSpotError(f"HubSpot {path}: still rate-limited after "
-                           f"{self._max_retries} retries")
+        raise HubSpotError(f"HubSpot {path}: still rate-limited after {self._max_retries} retries")
 
 
 # ---- helpers ------------------------------------------------------------------
@@ -167,7 +171,7 @@ def _retry_after(resp: httpx.Response, attempt: int) -> float:
     try:
         return max(float(resp.headers["Retry-After"]), 0.5)
     except (KeyError, ValueError):
-        return min(2.0 ** attempt, 30.0)
+        return min(2.0**attempt, 30.0)
 
 
 def _api_message(resp: httpx.Response) -> str:

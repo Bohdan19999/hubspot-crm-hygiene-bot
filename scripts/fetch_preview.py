@@ -37,16 +37,20 @@ def main() -> int:
     print("\nContacts (examples):")
     for c in contacts[:EXAMPLES]:
         name = " ".join(x for x in (c.first_name, c.last_name) if x) or "—"
-        print(f"  id={c.id}  {name}  email={mask_email(c.email)}  "
-              f"company={c.company or '—'}  stage={c.lifecycle_stage or '—'}  "
-              f"owner_id={c.owner_id or '—'}")
+        print(
+            f"  id={c.id}  {name}  email={mask_email(c.email)}  "
+            f"company={c.company or '—'}  stage={c.lifecycle_stage or '—'}  "
+            f"owner_id={c.owner_id or '—'}"
+        )
 
     print("\nDeals (examples):")
     for d in deals[:EXAMPLES]:
         entered = d.stage_entered_at.isoformat(timespec="seconds") if d.stage_entered_at else "—"
-        print(f"  id={d.id}  {d.name or '—'}  amount={d.amount if d.amount is not None else '—'}"
-              f"  pipeline={d.pipeline or '—'}  stage={d.stage or '—'}  "
-              f"entered={entered}  owner_id={d.owner_id or '—'}")
+        print(
+            f"  id={d.id}  {d.name or '—'}  amount={d.amount if d.amount is not None else '—'}"
+            f"  pipeline={d.pipeline or '—'}  stage={d.stage or '—'}  "
+            f"entered={entered}  owner_id={d.owner_id or '—'}"
+        )
     return 0
 
 

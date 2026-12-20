@@ -92,23 +92,31 @@ def _missing_field(
 
 
 def contacts_without_owner(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_without_owner", Severity.MEDIUM,
-                          lambda c: c.owner_id, "owner")
+    return _missing_field(
+        contacts, "contacts_without_owner", Severity.MEDIUM, lambda c: c.owner_id, "owner"
+    )
 
 
 def contacts_missing_company(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_company", Severity.LOW,
-                          lambda c: c.company, "company")
+    return _missing_field(
+        contacts, "contacts_missing_company", Severity.LOW, lambda c: c.company, "company"
+    )
 
 
 def contacts_missing_lifecycle_stage(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_lifecycle_stage", Severity.MEDIUM,
-                          lambda c: c.lifecycle_stage, "lifecycle stage")
+    return _missing_field(
+        contacts,
+        "contacts_missing_lifecycle_stage",
+        Severity.MEDIUM,
+        lambda c: c.lifecycle_stage,
+        "lifecycle stage",
+    )
 
 
 def contacts_missing_email(contacts: Iterable[Contact]) -> list[Issue]:
-    return _missing_field(contacts, "contacts_missing_email", Severity.HIGH,
-                          lambda c: c.email, "email")
+    return _missing_field(
+        contacts, "contacts_missing_email", Severity.HIGH, lambda c: c.email, "email"
+    )
 
 
 def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
@@ -156,17 +164,23 @@ def possible_duplicates(contacts: Sequence[Contact]) -> list[Issue]:
         first, *others = (contacts[i] for i in members)
         why = " and ".join(sorted(group_reasons[root]))
         others_txt = ", ".join(o.id for o in others)
-        issues.append(Issue(
-            "possible_duplicates", Severity.HIGH, first.id,
-            f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
-            f"[{others_txt}]: {why}",
-            record_name=_name(first),
-            details={
-                "related_ids": [o.id for o in others],
-                "reasons": sorted("email" if r == "same email" else "name_company"
-                                  for r in group_reasons[root]),
-            },
-        ))
+        issues.append(
+            Issue(
+                "possible_duplicates",
+                Severity.HIGH,
+                first.id,
+                f"{_label(first)} may be a duplicate of {len(others)} other contact(s) "
+                f"[{others_txt}]: {why}",
+                record_name=_name(first),
+                details={
+                    "related_ids": [o.id for o in others],
+                    "reasons": sorted(
+                        "email" if r == "same email" else "name_company"
+                        for r in group_reasons[root]
+                    ),
+                },
+            )
+        )
     return issues
 
 
@@ -192,14 +206,18 @@ def stale_deals(
         if age > limit:
             days = age.days
             name = (d.name or "").strip()
-            issues.append(Issue(
-                "stale_deals", Severity.HIGH, d.id,
-                f"Deal '{name or d.id}' has been in stage "
-                f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
-                f"(limit {stale_days})",
-                record_name=name,
-                details={"stage": d.stage, "days": days},
-            ))
+            issues.append(
+                Issue(
+                    "stale_deals",
+                    Severity.HIGH,
+                    d.id,
+                    f"Deal '{name or d.id}' has been in stage "
+                    f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
+                    f"(limit {stale_days})",
+                    record_name=name,
+                    details={"stage": d.stage, "days": days},
+                )
+            )
     return issues
 
 
