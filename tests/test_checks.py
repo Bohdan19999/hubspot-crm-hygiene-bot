@@ -175,6 +175,7 @@ def test_run_all_checks_summary(contacts, deals):
 
     assert result.counts == {
         "contacts_without_owner": 1,
+        "deactivated_owner": 0,
         "contacts_missing_company": 1,
         "contacts_missing_lifecycle_stage": 1,
         "contacts_missing_email": 1,

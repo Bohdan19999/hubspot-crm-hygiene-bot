@@ -264,6 +264,8 @@ def mock_crm(people):
     respx.get(f"{BASE_URL}/crm/v3/objects/contacts").respond(json={"results": contacts})
     respx.get(f"{BASE_URL}/crm/v3/pipelines/deals").respond(json={"results": []})
     respx.get(f"{BASE_URL}/crm/v3/objects/deals").respond(json={"results": []})
+    respx.get(f"{BASE_URL}/crm/v3/objects/companies").respond(json={"results": []})
+    respx.get(f"{BASE_URL}/crm/v3/owners").respond(json={"results": []})
 
 
 @respx.mock
@@ -298,6 +300,12 @@ def test_cli_sends_a_long_report_in_several_messages(monkeypatch):
 
         def get_contact_histories(self, contacts):
             return {}
+
+        def get_companies(self):
+            return []
+
+        def get_deactivated_owners(self):
+            return []
 
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")
     monkeypatch.setattr(cli, "HubSpotClient", FakeHubSpot)

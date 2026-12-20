@@ -26,7 +26,7 @@ from typing import Any, Self
 
 import httpx
 
-from crm_hygiene.models import Contact, ContactHistory, Deal, Owner
+from crm_hygiene.models import Company, Contact, ContactHistory, Deal, Owner
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ CONTACT_PROPERTIES = [
     "hubspot_owner_id",
     "notes_last_updated",  # HubSpot's "Last activity date"
 ]
+COMPANY_PROPERTIES = ["name", "hubspot_owner_id"]
 DEAL_PROPERTIES = ["dealname", "amount", "dealstage", "pipeline", "hubspot_owner_id"]
 STAGE_DATE_PREFIXES = ("hs_v2_date_entered_", "hs_date_entered_")
 
@@ -99,6 +100,14 @@ class HubSpotClient:
 
     def get_owners(self) -> list[Owner]:
         return [_to_owner(r) for r in self._paginate("/crm/v3/owners", {"archived": "false"})]
+
+    def get_deactivated_owners(self) -> list[Owner]:
+        """Owners whose HubSpot user was deactivated or removed ("archived" in the API)."""
+        return [_to_owner(r) for r in self._paginate("/crm/v3/owners", {"archived": "true"})]
+
+    def get_companies(self) -> list[Company]:
+        params = {"properties": ",".join(COMPANY_PROPERTIES), "archived": "false"}
+        return [_to_company(r) for r in self._paginate("/crm/v3/objects/companies", params)]
 
     def get_deals(self) -> list[Deal]:
         stages, pipelines = self._get_deal_pipelines()
@@ -206,8 +215,8 @@ class HubSpotClient:
             if resp.status_code == 403:
                 raise HubSpotPermissionError(
                     f"HubSpot denied access to {path} (403). The Private App needs the "
-                    "read scopes crm.objects.contacts.read, crm.objects.deals.read and "
-                    f"crm.objects.owners.read. HubSpot says: {_api_message(resp)}"
+                    "read scopes crm.objects.contacts.read, crm.objects.companies.read, "
+                    f"crm.objects.deals.read and crm.objects.owners.read. HubSpot says: {_api_message(resp)}"
                 )
             if resp.is_error:
                 raise HubSpotError(
@@ -275,6 +284,15 @@ def _to_contact(raw: dict[str, Any]) -> Contact:
         lifecycle_stage=_clean(p.get("lifecyclestage")),
         owner_id=_clean(p.get("hubspot_owner_id")),
         last_activity_at=_parse_datetime(p.get("notes_last_updated")),
+    )
+
+
+def _to_company(raw: dict[str, Any]) -> Company:
+    p = raw.get("properties") or {}
+    return Company(
+        id=str(raw["id"]),
+        name=_clean(p.get("name")),
+        owner_id=_clean(p.get("hubspot_owner_id")),
     )
 
 

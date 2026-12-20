@@ -26,7 +26,9 @@ def run_audit(
     """Return the check results and the contacts they were computed from."""
     now = now or datetime.now(UTC)
     contacts = client.get_contacts()
+    companies = client.get_companies()
     deals = client.get_deals()
+    deactivated_owners = client.get_deactivated_owners()
 
     duplicate_ids = {
         record_id
@@ -35,5 +37,13 @@ def run_audit(
     }
     histories = client.get_contact_histories([c for c in contacts if c.id in duplicate_ids])
 
-    result = run_all_checks(contacts, deals, stale_days, now, histories=histories)
+    result = run_all_checks(
+        contacts,
+        deals,
+        stale_days,
+        now,
+        histories=histories,
+        companies=companies,
+        deactivated_owners=deactivated_owners,
+    )
     return result, contacts

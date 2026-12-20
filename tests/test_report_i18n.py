@@ -64,7 +64,7 @@ EXPECTED = {
         "• Kestrel Analytics – Pilot project (id d1): «Qualified To Buy», 45 днів",
         "🟠 <b>Контакти без власника: 1</b>",
         "🟡 <b>Контакти без компанії: 1</b>",
-        "✅ Без проблем: контакти без стадії життєвого циклу.",
+        "✅ Без проблем: записи з деактивованим власником, контакти без стадії життєвого циклу.",
         "💡 <b>Що робити:</b>",
         "<i>Бот лише читає CRM і нічого в ній не змінює.</i>",
     ],
@@ -79,7 +79,7 @@ EXPECTED = {
         "• Kestrel Analytics – Pilot project (id d1): “Qualified To Buy”, 45 days",
         "🟠 <b>Contacts without owner: 1</b>",
         "🟡 <b>Contacts without company: 1</b>",
-        "✅ No issues: contacts without lifecycle stage.",
+        "✅ No issues: records with a deactivated owner, contacts without lifecycle stage.",
         "💡 <b>What to do:</b>",
         "<i>The bot only reads the CRM and never changes anything in it.</i>",
     ],
@@ -267,6 +267,12 @@ class _FakeHubSpot:
 
     def get_contact_histories(self, contacts):
         return {}
+
+    def get_companies(self):
+        return []
+
+    def get_deactivated_owners(self):
+        return []
 
 
 def test_cli_lang_flag_overrides_env(monkeypatch, capsys):

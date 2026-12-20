@@ -23,6 +23,7 @@ SEVERITY_ORDER = {Severity.HIGH: 0, Severity.MEDIUM: 1, Severity.LOW: 2}
 
 CHECK_SEVERITY = {
     "contacts_without_owner": Severity.MEDIUM,
+    "deactivated_owner": Severity.MEDIUM,
     "contacts_missing_company": Severity.LOW,
     "contacts_missing_lifecycle_stage": Severity.MEDIUM,
     "contacts_missing_email": Severity.HIGH,
@@ -60,6 +61,10 @@ def _example(t: Translator, issue: Issue) -> str:
         if reasons:
             line += f" ({reasons})"
         line += _group_history(t, issue)
+    elif issue.check == "deactivated_owner":
+        line += ": " + t["deactivated_owner"].format(
+            type=t["record_types"][issue.record_type], owner=_text(issue.details["owner"])
+        )
     elif issue.check == "stale_deals":
         days = int(issue.details.get("days", 0))
         stage = _text(str(issue.details.get("stage") or t["unknown_stage"]))
@@ -101,7 +106,8 @@ def build_report(
     today = today or date.today()
     header = [
         f"🧹 <b>{t['title'].format(date=f'{today:%d.%m.%Y}')}</b>",
-        t["checked"].format(
+        t["checked_with_companies" if result.companies_checked else "checked"].format(
+            companies=t.count(result.companies_checked, "companies"),
             contacts=t.count(result.contacts_checked, "contacts"),
             deals=t.count(result.deals_checked, "deals"),
         ),

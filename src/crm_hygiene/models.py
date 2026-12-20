@@ -46,6 +46,13 @@ class Deal:
 
 
 @dataclass(frozen=True, slots=True)
+class Company:
+    id: str
+    name: str | None
+    owner_id: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class Owner:
     id: str
     name: str

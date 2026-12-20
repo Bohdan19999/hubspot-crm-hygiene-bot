@@ -15,7 +15,7 @@ from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from crm_hygiene.models import Contact, ContactHistory, Deal
+from crm_hygiene.models import Company, Contact, ContactHistory, Deal, Owner
 
 DEFAULT_STALE_DAYS = 30
 CLOSED_STAGES = frozenset({"closed won", "closed lost"})
@@ -36,6 +36,7 @@ class Issue:
     # Structured extras for reports, so they never have to parse `message`.
     record_name: str = ""
     details: dict[str, Any] = field(default_factory=dict)
+    record_type: str = "contact"  # contact | company | deal
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +48,7 @@ class CheckResult:
     stale_days: int
     deals_without_stage_date: int = 0
     by_severity: dict[str, int] = field(default_factory=dict)
+    companies_checked: int = 0
 
     @property
     def total(self) -> int:
@@ -95,6 +97,38 @@ def contacts_without_owner(contacts: Iterable[Contact]) -> list[Issue]:
     return _missing_field(
         contacts, "contacts_without_owner", Severity.MEDIUM, lambda c: c.owner_id, "owner"
     )
+
+
+def deactivated_owner(
+    contacts: Iterable[Contact],
+    companies: Iterable[Company],
+    deals: Iterable[Deal],
+    owners: Iterable[Owner],
+) -> list[Issue]:
+    """Records assigned to someone in `owners`, the list of deactivated owners.
+
+    They look owned but nobody works on them. Closed deals are included.
+    """
+    # An owner without a name is called by their email: show the ID instead.
+    names = {o.id: f"id {o.id}" if "@" in o.name else o.name for o in owners}
+    records = [
+        *(("deal", d.id, (d.name or "").strip(), d.owner_id) for d in deals),
+        *(("company", c.id, (c.name or "").strip(), c.owner_id) for c in companies),
+        *(("contact", c.id, _name(c), c.owner_id) for c in contacts),
+    ]
+    return [
+        Issue(
+            "deactivated_owner",
+            Severity.MEDIUM,
+            id_,
+            f"{type_.capitalize()} '{name or id_}' belongs to deactivated owner {names[owner_id]}",
+            record_name=name,
+            details={"owner": names[owner_id]},
+            record_type=type_,
+        )
+        for type_, id_, name, owner_id in records
+        if owner_id in names
+    ]
 
 
 def contacts_missing_company(contacts: Iterable[Contact]) -> list[Issue]:
@@ -242,6 +276,7 @@ def stale_deals(
                     f"(limit {stale_days})",
                     record_name=name,
                     details={"stage": d.stage, "days": days},
+                    record_type="deal",
                 )
             )
     return issues
@@ -251,6 +286,7 @@ def stale_deals(
 CHECK_NAMES = (
     "possible_duplicates",
     "contacts_without_owner",
+    "deactivated_owner",
     "contacts_missing_company",
     "contacts_missing_lifecycle_stage",
     "contacts_missing_email",
@@ -265,10 +301,13 @@ def run_all_checks(
     now: datetime | None = None,
     *,
     histories: Mapping[str, ContactHistory] | None = None,
+    companies: Sequence[Company] = (),
+    deactivated_owners: Sequence[Owner] = (),
 ) -> CheckResult:
     issues = [
         *possible_duplicates(contacts, histories),
         *contacts_without_owner(contacts),
+        *deactivated_owner(contacts, companies, deals, deactivated_owners),
         *contacts_missing_company(contacts),
         *contacts_missing_lifecycle_stage(contacts),
         *contacts_missing_email(contacts),
@@ -290,4 +329,5 @@ def run_all_checks(
         stale_days=stale_days,
         deals_without_stage_date=no_date,
         by_severity=by_severity,
+        companies_checked=len(companies),
     )

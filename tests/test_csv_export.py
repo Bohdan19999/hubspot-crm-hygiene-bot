@@ -309,6 +309,12 @@ class FakeHubSpot:
     def get_contact_histories(self, contacts):
         return {}
 
+    def get_companies(self):
+        return []
+
+    def get_deactivated_owners(self):
+        return []
+
 
 @pytest.fixture
 def fake_crm(monkeypatch):

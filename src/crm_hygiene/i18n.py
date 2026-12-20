@@ -38,6 +38,8 @@ TEXTS: dict[str, dict[str, Any]] = {
     "uk": {
         "title": "Аудит CRM · {date}",
         "checked": "Перевірено {contacts} і {deals}",
+        "checked_with_companies": "Перевірено {contacts}, {companies} і {deals}",
+        "companies": ("компанію", "компанії", "компаній"),
         "contacts": ("контакт", "контакти", "контактів"),
         "deals": ("угоду", "угоди", "угод"),
         "days": ("день", "дні", "днів"),
@@ -48,6 +50,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "no_stage_date": "{count} без дати входу в стадію: їх не перевірено на застій.",
         "check_titles": {
             "contacts_without_owner": "Контакти без власника",
+            "deactivated_owner": "Записи з деактивованим власником",
             "contacts_missing_company": "Контакти без компанії",
             "contacts_missing_lifecycle_stage": "Контакти без стадії життєвого циклу",
             "contacts_missing_email": "Контакти без email",
@@ -66,6 +69,8 @@ TEXTS: dict[str, dict[str, Any]] = {
             "заплануйте наступний крок або закрийте угоду.",
             "contacts_without_owner": "Призначте власника контактам без нього, щоб ними "
             "хтось займався.",
+            "deactivated_owner": "Передайте записи деактивованих власників активним "
+            "співробітникам: зараз ними ніхто не займається.",
             "contacts_missing_lifecycle_stage": "Заповніть стадію життєвого циклу, щоб "
             "контакти потрапляли у правильні звіти.",
             "contacts_missing_company": "Додайте компанію контактам без неї.",
@@ -82,6 +87,8 @@ TEXTS: dict[str, dict[str, Any]] = {
             "name_company": "те саме ім'я й компанія",
         },
         "reasons_joiner": " і ",
+        "record_types": {"contact": "контакт", "company": "компанія", "deal": "угода"},
+        "deactivated_owner": "{type}, власник {owner}",
         "stage_quote": "«{stage}»",
         "unknown_stage": "невідома стадія",
         "rows": ("рядок", "рядки", "рядків"),
@@ -93,11 +100,14 @@ TEXTS: dict[str, dict[str, Any]] = {
             "contacts_missing_email": "немає email",
         },
         "csv_duplicate": "можливий дублікат ({reasons}); контактів у групі: {size}",
+        "csv_deactivated_owner": "власника деактивовано: {owner}",
         "csv_stale": "стадія «{stage}»: {days} (ліміт {limit})",
     },
     "en": {
         "title": "CRM audit · {date}",
         "checked": "Checked {contacts} and {deals}",
+        "checked_with_companies": "Checked {contacts}, {companies} and {deals}",
+        "companies": ("company", "companies"),
         "contacts": ("contact", "contacts"),
         "deals": ("deal", "deals"),
         "days": ("day", "days"),
@@ -108,6 +118,7 @@ TEXTS: dict[str, dict[str, Any]] = {
         "no_stage_date": "Open deals without a stage entry date, not checked for staleness: {n}.",
         "check_titles": {
             "contacts_without_owner": "Contacts without owner",
+            "deactivated_owner": "Records with a deactivated owner",
             "contacts_missing_company": "Contacts without company",
             "contacts_missing_lifecycle_stage": "Contacts without lifecycle stage",
             "contacts_missing_email": "Contacts without email",
@@ -125,6 +136,8 @@ TEXTS: dict[str, dict[str, Any]] = {
             "stale_deals": "Go through stalled deals with their owners: update the stage, "
             "plan a next step or close the deal.",
             "contacts_without_owner": "Assign an owner to unowned contacts so someone follows up.",
+            "deactivated_owner": "Reassign records of deactivated owners to active "
+            "teammates: nobody is working on them now.",
             "contacts_missing_lifecycle_stage": "Set a lifecycle stage so contacts show up "
             "in the right reports.",
             "contacts_missing_company": "Add a company to contacts without one.",
@@ -138,6 +151,8 @@ TEXTS: dict[str, dict[str, Any]] = {
         "main_record": "suggested main record",
         "duplicate_reasons": {"email": "same email", "name_company": "same name and company"},
         "reasons_joiner": " and ",
+        "record_types": {"contact": "contact", "company": "company", "deal": "deal"},
+        "deactivated_owner": "{type}, owner {owner}",
         "stage_quote": "“{stage}”",
         "unknown_stage": "unknown stage",
         "rows": ("row", "rows"),
@@ -149,6 +164,7 @@ TEXTS: dict[str, dict[str, Any]] = {
             "contacts_missing_email": "no email",
         },
         "csv_duplicate": "possible duplicate ({reasons}); group of {size} contacts",
+        "csv_deactivated_owner": "owner deactivated: {owner}",
         "csv_stale": "stage '{stage}' for {days} (limit {limit})",
     },
 }

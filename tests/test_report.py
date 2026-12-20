@@ -70,7 +70,9 @@ def test_report_structure(messy_result):
 
 def test_clean_checks_are_one_line_after_all_problems(messy_result):
     text = build_report(messy_result, 30, today=TODAY, lang="uk")
-    clean_line = "✅ Без проблем: контакти без стадії життєвого циклу."
+    clean_line = (
+        "✅ Без проблем: записи з деактивованим власником, контакти без стадії життєвого циклу."
+    )
 
     assert text.count("✅") == 1
     assert clean_line in text.splitlines()
@@ -85,7 +87,8 @@ def test_clean_line_lists_every_zero_check_in_severity_order():
     text = build_report(result, 30, today=TODAY, lang="uk")
     assert (
         "✅ Без проблем: можливі дублікати контактів, контакти без email, "
-        "угоди без руху понад 30 днів, контакти без стадії життєвого циклу, "
+        "угоди без руху понад 30 днів, записи з деактивованим власником, "
+        "контакти без стадії життєвого циклу, "
         "контакти без компанії."
     ) in text
     assert "🟠 <b>Контакти без власника: 1</b>" in text

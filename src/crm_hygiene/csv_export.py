@@ -29,9 +29,8 @@ COLUMNS = [
     "hubspot_url",
     "group_id",
 ]
-DEAL_CHECKS = frozenset({"stale_deals"})
-# HubSpot object type IDs: 0-1 = contacts, 0-3 = deals.
-OBJECT_TYPE_IDS = {"contact": "0-1", "deal": "0-3"}
+# HubSpot object type IDs.
+OBJECT_TYPE_IDS = {"contact": "0-1", "company": "0-2", "deal": "0-3"}
 HUBSPOT_APP_URL = "https://app.hubspot.com"
 FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -58,6 +57,8 @@ def _details(t: Translator, issue: Issue, stale_days: int, group_size: int = 0) 
         why = t["duplicate_reasons"]
         reasons = t["reasons_joiner"].join(why.get(r, r) for r in issue.details.get("reasons", []))
         return t["csv_duplicate"].format(reasons=reasons, size=group_size)
+    if issue.check == "deactivated_owner":
+        return t["csv_deactivated_owner"].format(owner=issue.details["owner"])
     if issue.check == "stale_deals":
         stage = issue.details.get("stage") or t["unknown_stage"]
         days = int(issue.details.get("days", 0))
@@ -81,7 +82,7 @@ def build_rows(
     rows: list[dict[str, str]] = []
     group_no = 0
     for issue in result.issues:
-        record_type = "deal" if issue.check in DEAL_CHECKS else "contact"
+        record_type = issue.record_type
         base = {"check": issue.check, "severity": str(issue.severity), "record_type": record_type}
         if issue.check == "possible_duplicates":
             group_no += 1

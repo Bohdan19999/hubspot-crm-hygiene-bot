@@ -80,7 +80,7 @@ UK_GOLDEN = "\n".join(  # noqa: FLY002 - one line per report line
         "🟡 <b>Контакти без компанії: 1</b>",
         "• Iryna Bondar (id 4)",
         "",
-        "✅ Без проблем: контакти без стадії життєвого циклу.",
+        "✅ Без проблем: записи з деактивованим власником, контакти без стадії життєвого циклу.",
         "",
         "💡 <b>Що робити:</b>",
         "1. Перегляньте можливі дублікати й об'єднайте ті, що справді є однією людиною.",
@@ -135,7 +135,7 @@ def test_english_report_has_no_cyrillic_and_new_footer(result):
         "🔴 <b>Contacts without email: 1</b>",
         "🟠 <b>Contacts without owner: 5</b>",
         "…and 2 more",
-        "✅ No issues: contacts without lifecycle stage.",
+        "✅ No issues: records with a deactivated owner, contacts without lifecycle stage.",
         "💡 <b>What to do:</b>",
     ):
         assert line in text
@@ -192,6 +192,12 @@ class FakeHubSpot:
 
     def get_contact_histories(self, contacts):
         return {}
+
+    def get_companies(self):
+        return []
+
+    def get_deactivated_owners(self):
+        return []
 
 
 @pytest.fixture
