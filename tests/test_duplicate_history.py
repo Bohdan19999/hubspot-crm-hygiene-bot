@@ -307,6 +307,9 @@ def test_cli_sends_a_long_report_in_several_messages(monkeypatch):
         def get_deactivated_owners(self):
             return []
 
+        def get_deal_activities(self, deal_ids):
+            return {}
+
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")
     monkeypatch.setattr(cli, "HubSpotClient", FakeHubSpot)
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")

@@ -26,12 +26,12 @@ from typing import Any, Self
 
 import httpx
 
-from crm_hygiene.models import Company, Contact, ContactHistory, Deal, Owner
+from crm_hygiene.models import Activity, Company, Contact, ContactHistory, Deal, Owner
 
 log = logging.getLogger(__name__)
 
 BASE_URL = "https://api.hubapi.com"
-PAGE_SIZE = 100
+PAGE_SIZE = 100  # also the limit per objects batch/read call
 ASSOCIATION_BATCH_SIZE = 1000  # HubSpot's limit per associations batch/read call
 
 CONTACT_PROPERTIES = [
@@ -45,6 +45,9 @@ CONTACT_PROPERTIES = [
 ]
 COMPANY_PROPERTIES = ["name", "hubspot_owner_id"]
 DEAL_PROPERTIES = ["dealname", "amount", "dealstage", "pipeline", "hubspot_owner_id"]
+MEETING_PROPERTIES = ["hs_meeting_start_time", "hs_timestamp", "hs_meeting_outcome"]
+TASK_PROPERTIES = ["hs_timestamp", "hs_task_status"]  # hs_timestamp is the due date
+FINISHED_MEETING_OUTCOMES = frozenset({"COMPLETED", "CANCELED", "NO_SHOW", "RESCHEDULED"})
 STAGE_DATE_PREFIXES = ("hs_v2_date_entered_", "hs_date_entered_")
 
 
@@ -132,7 +135,34 @@ class HubSpotClient:
             for c in contacts
         }
 
+    def get_deal_activities(self, deal_ids: Sequence[str]) -> dict[str, list[Activity]]:
+        """Meetings and tasks of each deal, keyed by deal ID (every ID is present)."""
+        activities: dict[str, list[Activity]] = {i: [] for i in deal_ids}
+        for kind, properties, to_activity in (
+            ("meetings", MEETING_PROPERTIES, _meeting_to_activity),
+            ("tasks", TASK_PROPERTIES, _task_to_activity),
+        ):
+            linked = self._get_associations("deals", kind, deal_ids)
+            ids = dict.fromkeys(i for targets in linked.values() for i in targets)
+            found = {
+                str(raw["id"]): to_activity(raw.get("properties") or {})
+                for raw in self._read_objects(kind, list(ids), properties)
+            }
+            for deal_id, targets in linked.items():
+                activities[deal_id] += [found[i] for i in targets if i in found]
+        return activities
+
     # ---- internals --------------------------------------------------------------
+
+    def _read_objects(
+        self, object_type: str, ids: Sequence[str], properties: list[str]
+    ) -> Iterator[dict[str, Any]]:
+        for start in range(0, len(ids), PAGE_SIZE):
+            inputs = [{"id": i} for i in ids[start : start + PAGE_SIZE]]
+            yield from self._batch_read(
+                f"/crm/v3/objects/{object_type}/batch/read",
+                {"properties": properties, "inputs": inputs},
+            )
 
     def _get_associations(
         self, from_type: str, to_type: str, ids: Iterable[str]
@@ -285,6 +315,19 @@ def _to_contact(raw: dict[str, Any]) -> Contact:
         owner_id=_clean(p.get("hubspot_owner_id")),
         last_activity_at=_parse_datetime(p.get("notes_last_updated")),
     )
+
+
+def _meeting_to_activity(p: dict[str, Any]) -> Activity:
+    starts = _parse_datetime(p.get("hs_meeting_start_time")) or _parse_datetime(
+        p.get("hs_timestamp")
+    )
+    outcome = (_clean(p.get("hs_meeting_outcome")) or "").upper()
+    return Activity(at=starts, is_open=outcome not in FINISHED_MEETING_OUTCOMES)
+
+
+def _task_to_activity(p: dict[str, Any]) -> Activity:
+    status = (_clean(p.get("hs_task_status")) or "").upper()
+    return Activity(at=_parse_datetime(p.get("hs_timestamp")), is_open=status != "COMPLETED")
 
 
 def _to_company(raw: dict[str, Any]) -> Company:

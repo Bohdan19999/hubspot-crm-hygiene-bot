@@ -315,6 +315,9 @@ class FakeHubSpot:
     def get_deactivated_owners(self):
         return []
 
+    def get_deal_activities(self, deal_ids):
+        return {}
+
 
 @pytest.fixture
 def fake_crm(monkeypatch):

@@ -46,6 +46,14 @@ class Deal:
 
 
 @dataclass(frozen=True, slots=True)
+class Activity:
+    """A meeting or task linked to a deal."""
+
+    at: datetime | None  # meeting start or task due date
+    is_open: bool  # False once completed, cancelled, ...
+
+
+@dataclass(frozen=True, slots=True)
 class Company:
     id: str
     name: str | None

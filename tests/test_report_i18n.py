@@ -274,6 +274,9 @@ class _FakeHubSpot:
     def get_deactivated_owners(self):
         return []
 
+    def get_deal_activities(self, deal_ids):
+        return {}
+
 
 def test_cli_lang_flag_overrides_env(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")

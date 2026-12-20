@@ -118,6 +118,9 @@ def test_cli_dry_run_prints_and_sends_nothing(monkeypatch, capsys):
         def get_deactivated_owners(self):
             return []
 
+        def get_deal_activities(self, deal_ids):
+            return {}
+
     telegram = respx.post(url__startswith=API_URL)
     monkeypatch.setattr(cli, "load_hubspot_token", lambda: "x")
     monkeypatch.setattr(cli, "HubSpotClient", FakeHubSpot)

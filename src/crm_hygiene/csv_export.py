@@ -28,6 +28,9 @@ COLUMNS = [
     "details",
     "hubspot_url",
     "group_id",
+    "has_next_action",
+    "next_action_date",
+    "priority",
 ]
 # HubSpot object type IDs.
 OBJECT_TYPE_IDS = {"contact": "0-1", "company": "0-2", "deal": "0-3"}
@@ -66,6 +69,21 @@ def _details(t: Translator, issue: Issue, stale_days: int, group_size: int = 0) 
     return issue.message
 
 
+def _priority_columns(issue: Issue) -> dict[str, str]:
+    """has_next_action, next_action_date and priority; empty where they don't apply."""
+    columns = {"has_next_action": "", "next_action_date": "", "priority": ""}
+    if issue.check == "possible_duplicates":
+        columns["priority"] = "1"
+    elif "priority" in issue.details:
+        next_at = issue.details["next_action_at"]
+        columns = {
+            "has_next_action": "yes" if next_at else "no",
+            "next_action_date": f"{next_at:%Y-%m-%d}" if next_at else "",
+            "priority": str(issue.details["priority"]),
+        }
+    return columns
+
+
 def build_rows(
     result: CheckResult,
     portal_id: str | None = None,
@@ -83,7 +101,12 @@ def build_rows(
     group_no = 0
     for issue in result.issues:
         record_type = issue.record_type
-        base = {"check": issue.check, "severity": str(issue.severity), "record_type": record_type}
+        base = {
+            "check": issue.check,
+            "severity": str(issue.severity),
+            "record_type": record_type,
+            **_priority_columns(issue),
+        }
         if issue.check == "possible_duplicates":
             group_no += 1
             members = [(issue.record_id, issue.record_name)] + [

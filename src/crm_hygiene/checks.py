@@ -9,13 +9,13 @@ Messages never contain email addresses, so they are safe to print or send as is.
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import Any
 
-from crm_hygiene.models import Company, Contact, ContactHistory, Deal, Owner
+from crm_hygiene.models import Activity, Company, Contact, ContactHistory, Deal, Owner
 
 DEFAULT_STALE_DAYS = 30
 CLOSED_STAGES = frozenset({"closed won", "closed lost"})
@@ -244,15 +244,32 @@ def possible_duplicates(
     return issues
 
 
+def next_action_at(activities: Iterable[Activity], now: datetime) -> datetime | None:
+    """When the nearest open meeting or task in the future is, or None."""
+    return min((a.at for a in activities if a.is_open and a.at and a.at > now), default=None)
+
+
+def _deal_priority(has_owner: bool, has_next_action: bool) -> int:
+    """1 = no owner and no next action, 2 = no next action, 3 = a next action is planned."""
+    if has_next_action:
+        return 3
+    return 2 if has_owner else 1
+
+
 def stale_deals(
     deals: Iterable[Deal],
     stale_days: int = DEFAULT_STALE_DAYS,
     now: datetime | None = None,
+    activities: Mapping[str, Sequence[Activity]] | None = None,
+    deactivated_owner_ids: Collection[str] = (),
 ) -> list[Issue]:
     """Open deals whose current stage was entered more than `stale_days` days ago.
 
     Deals in Closed Won / Closed Lost are skipped, and so are deals with no stage
     entry date (they can't be judged; run_all_checks reports how many there were).
+
+    With `activities` (by deal ID), each issue also gets its next action and a priority,
+    and the most urgent deals come first. A deactivated owner counts as no owner.
     """
     if stale_days < 0:
         raise ValueError("stale_days must be >= 0")
@@ -266,6 +283,15 @@ def stale_deals(
         if age > limit:
             days = age.days
             name = (d.name or "").strip()
+            details: dict[str, Any] = {"stage": d.stage, "days": days}
+            if activities is not None:
+                has_owner = not _blank(d.owner_id) and d.owner_id not in deactivated_owner_ids
+                next_at = next_action_at(activities.get(d.id, ()), now)
+                details |= {
+                    "has_owner": has_owner,
+                    "next_action_at": next_at,
+                    "priority": _deal_priority(has_owner, next_at is not None),
+                }
             issues.append(
                 Issue(
                     "stale_deals",
@@ -275,10 +301,12 @@ def stale_deals(
                     f"'{d.stage or 'unknown'}' for {days} day{'s' if days != 1 else ''} "
                     f"(limit {stale_days})",
                     record_name=name,
-                    details={"stage": d.stage, "days": days},
+                    details=details,
                     record_type="deal",
                 )
             )
+    if activities is not None:
+        issues.sort(key=lambda i: (i.details["priority"], -i.details["days"]))
     return issues
 
 
@@ -303,6 +331,7 @@ def run_all_checks(
     histories: Mapping[str, ContactHistory] | None = None,
     companies: Sequence[Company] = (),
     deactivated_owners: Sequence[Owner] = (),
+    activities: Mapping[str, Sequence[Activity]] | None = None,
 ) -> CheckResult:
     issues = [
         *possible_duplicates(contacts, histories),
@@ -311,7 +340,7 @@ def run_all_checks(
         *contacts_missing_company(contacts),
         *contacts_missing_lifecycle_stage(contacts),
         *contacts_missing_email(contacts),
-        *stale_deals(deals, stale_days, now),
+        *stale_deals(deals, stale_days, now, activities, {o.id for o in deactivated_owners}),
     ]
     counts = dict.fromkeys(CHECK_NAMES, 0)
     by_severity = dict.fromkeys((s.value for s in Severity), 0)

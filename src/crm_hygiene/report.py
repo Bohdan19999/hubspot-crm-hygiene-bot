@@ -69,7 +69,20 @@ def _example(t: Translator, issue: Issue) -> str:
         days = int(issue.details.get("days", 0))
         stage = _text(str(issue.details.get("stage") or t["unknown_stage"]))
         line += f": {t['stage_quote'].format(stage=stage)}, {t.count(days, 'days')}"
+        line += _deal_urgency(t, issue)
     return line
+
+
+def _deal_urgency(t: Translator, issue: Issue) -> str:
+    """', no active owner, no next action' or ', next action 21.12.2026'."""
+    if "priority" not in issue.details:
+        return ""
+    next_at = issue.details["next_action_at"]
+    notes = [] if issue.details["has_owner"] else [t["no_active_owner"]]
+    notes.append(
+        t["next_action"].format(date=f"{next_at:%d.%m.%Y}") if next_at else t["no_next_action"]
+    )
+    return ", " + ", ".join(notes)
 
 
 def _group_history(t: Translator, issue: Issue) -> str:

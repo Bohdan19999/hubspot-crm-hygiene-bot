@@ -1,7 +1,7 @@
 """Fetch everything the checks need and run them.
 
-Extra details (such as the history of duplicate contacts) are only fetched for the records
-that need them, so the number of API calls stays small.
+Extra details (the history of duplicate contacts, the meetings and tasks of stale deals)
+are only fetched for the records that need them, so the number of API calls stays small.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from crm_hygiene.checks import (
     CheckResult,
     possible_duplicates,
     run_all_checks,
+    stale_deals,
 )
 from crm_hygiene.connectors.hubspot_client import HubSpotClient
 from crm_hygiene.models import Contact
@@ -37,6 +38,9 @@ def run_audit(
     }
     histories = client.get_contact_histories([c for c in contacts if c.id in duplicate_ids])
 
+    stale_ids = [issue.record_id for issue in stale_deals(deals, stale_days, now)]
+    activities = client.get_deal_activities(stale_ids)
+
     result = run_all_checks(
         contacts,
         deals,
@@ -45,5 +49,6 @@ def run_audit(
         histories=histories,
         companies=companies,
         deactivated_owners=deactivated_owners,
+        activities=activities,
     )
     return result, contacts

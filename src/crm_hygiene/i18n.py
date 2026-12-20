@@ -91,6 +91,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "deactivated_owner": "{type}, власник {owner}",
         "stage_quote": "«{stage}»",
         "unknown_stage": "невідома стадія",
+        "no_active_owner": "без активного власника",
+        "no_next_action": "без наступної дії",
+        "next_action": "наступна дія {date}",
         "rows": ("рядок", "рядки", "рядків"),
         "csv_caption": "📎 Повний список проблем у CSV: {rows}.",
         "csv_details": {
@@ -155,6 +158,9 @@ TEXTS: dict[str, dict[str, Any]] = {
         "deactivated_owner": "{type}, owner {owner}",
         "stage_quote": "“{stage}”",
         "unknown_stage": "unknown stage",
+        "no_active_owner": "no active owner",
+        "no_next_action": "no next action",
+        "next_action": "next action {date}",
         "rows": ("row", "rows"),
         "csv_caption": "📎 Full list of issues as CSV: {rows}.",
         "csv_details": {
